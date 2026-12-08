@@ -1,0 +1,28 @@
+# Generated outputs and local IDE state
+**/bin/*
+!/bin/.gitkeep
+**/obj/
+/.vs/
+*.user
+*.suo
+*.pdb
+*.exe
+*.dll
+*.dcu
+*.log
+*.tmp
+*.zip
+
+# Database files, local evidence, and machine-specific handoff
+*.dat
+*.DAT
+*.local.md
+/export/*
+!/export/.gitkeep
+
+# Common credential files
+.env
+.env.*
+*.pfx
+*.p12
+*.key
