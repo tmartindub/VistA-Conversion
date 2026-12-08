@@ -282,9 +282,10 @@ namespace VistaStartup
             this.promptLabel.Text = "Select an option";
             this.promptLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
 
-            this.promptLayout.ColumnCount = 2;
-            this.promptLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.promptLayout.ColumnCount = 3;
+            this.promptLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 256F));
             this.promptLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 96F));
+            this.promptLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.promptLayout.RowCount = 1;
             this.promptLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.promptLayout.Controls.Add(this.optionTextBox, 0, 0);
@@ -295,7 +296,7 @@ namespace VistaStartup
             this.promptLayout.TabIndex = 1;
 
             this.optionTextBox.AccessibleName = "Select an option";
-            this.optionTextBox.AccessibleDescription = "Type an option name or shortcut, then press Enter.";
+            this.optionTextBox.AccessibleDescription = "Type a few letters of the option name or its synonym, then press Enter.";
             this.optionTextBox.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
             this.optionTextBox.Font = new System.Drawing.Font("Segoe UI", 14F);
             this.optionTextBox.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);

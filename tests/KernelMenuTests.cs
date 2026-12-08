@@ -40,6 +40,7 @@ internal static class KernelMenuTests
             PrefersExactSynonymAndAcceptsCaseInsensitivePrefix,
             DisambiguatesWithoutOpeningAnOption,
             DescendsBacktracksAndFollowsBreadcrumb,
+            DescendsAndReturnsInSecondaryAndCommonGroups,
             ListsAvailableGroupsAndClearsMatchesOnEnter,
             JumpsToAuthorizedNestedMenu,
             UsesExplicitCommonShortcut,
@@ -142,6 +143,30 @@ internal static class KernelMenuTests
 
         Require(navigation.Back().Title == "Work Orders", "Back did not return to the immediate parent.");
         Require(navigation.Breadcrumb(0).Title == "Engineering Main Menu", "Root breadcrumb did not return to the root.");
+    }
+
+    private static void DescendsAndReturnsInSecondaryAndCommonGroups()
+    {
+        var requests = new List<string>();
+        var navigation = Navigation(requests);
+        var secondary = navigation.OpenGroup(VistaMenuGroup.Secondary);
+        var secondaryChild = navigation.Select(secondary.Choices.Single());
+        Require(secondaryChild.Group == VistaMenuGroup.Secondary &&
+            secondaryChild.Title == "Secondary Tools" && secondaryChild.CanGoBack,
+            "The assigned secondary submenu did not open.");
+        Require(navigation.Back().Title == "Secondary Options",
+            "Back did not return to the secondary root.");
+
+        var common = navigation.OpenGroup(VistaMenuGroup.Common);
+        var commonChild = navigation.Submit("User's T");
+        Require(commonChild.Group == VistaMenuGroup.Common &&
+            commonChild.Title == "User's Toolbox" && commonChild.CanGoBack,
+            "A unique partial Common option did not open its submenu.");
+        Require(navigation.Submit("").Title == common.Title,
+            "Blank Enter did not return to the Common root.");
+        Require(requests.SequenceEqual(new[] { "Secondary::0", "Secondary:1:0", "Secondary::0",
+            "Common::0", "Common:1:0", "Common::0" }),
+            "Navigation did not keep submenu and return paths in their original groups.");
     }
 
     private static void ListsAvailableGroupsAndClearsMatchesOnEnter()
