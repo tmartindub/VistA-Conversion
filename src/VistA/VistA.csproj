@@ -17,6 +17,14 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="VistaBrokerMenuSession.cs" />
+    <Compile Include="VistaMenuNavigation.cs" />
+    <Compile Include="VistaMenuForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="VistaMenuForm.Designer.cs">
+      <DependentUpon>VistaMenuForm.cs</DependentUpon>
+    </Compile>
     <Compile Include="StartupCoverForm.cs">
       <SubType>Form</SubType>
     </Compile>

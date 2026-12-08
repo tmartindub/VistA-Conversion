@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace VistaStartup
+{
+    // The native Broker handle, including sign-in, stays on one STA for the entire session.
+    internal sealed class VistaBrokerMenuSession : IDisposable
+    {
+        private const string BrokerDll = "Bapi32.dll";
+        private const string ContextName = "ZVC VISTA WORKSPACE";
+        private const string ReadMenuProcedure = "ZVC MENU READ";
+        private const int NativeCallDeadlineMilliseconds = 35000;
+
+        private readonly BlockingCollection<Action> commands = new BlockingCollection<Action>();
+        private readonly TaskCompletionSource<SignInOutcome> startup = new TaskCompletionSource<SignInOutcome>();
+        private readonly Thread brokerThread;
+        private readonly VistaMenuNavigation navigation;
+
+        private IntPtr broker;
+        private bool ended;
+        internal VistaMenuPage FirstPage { get; private set; }
+        internal Task<SignInOutcome> Startup => startup.Task;
+
+        [DllImport(BrokerDll, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+        private static extern IntPtr RpcbCreate();
+
+        [DllImport(BrokerDll, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+        private static extern void RpcbFree(IntPtr broker);
+
+        [DllImport(BrokerDll, ExactSpelling = true, CharSet = CharSet.Ansi, CallingConvention = CallingConvention.StdCall)]
+        private static extern void RpcbPropSet(IntPtr broker, string name, string value);
+
+        [DllImport(BrokerDll, ExactSpelling = true, CharSet = CharSet.Ansi, CallingConvention = CallingConvention.StdCall)]
+        private static extern void RpcbPropGet(IntPtr broker, string name, [Out] byte[] value);
+
+        [DllImport(BrokerDll, ExactSpelling = true, CharSet = CharSet.Ansi, CallingConvention = CallingConvention.StdCall)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        private static extern bool RpcbCreateContext(IntPtr broker, string context);
+
+        [DllImport(BrokerDll, ExactSpelling = true, CharSet = CharSet.Ansi, CallingConvention = CallingConvention.StdCall)]
+        private static extern void RpcbParamSet(IntPtr broker, int index, int kind, string value);
+
+        [DllImport(BrokerDll, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+        private static extern void RpcbCall(IntPtr broker, [Out] byte[] result);
+
+        internal VistaBrokerMenuSession(string address, int port, int signInTimeout, bool signInOnly)
+        {
+            navigation = new VistaMenuNavigation(ReadMenu);
+            brokerThread = new Thread(() => Run(address, port, signInTimeout, signInOnly)) { IsBackground = true };
+            brokerThread.SetApartmentState(ApartmentState.STA);
+            brokerThread.Start();
+        }
+
+        internal Task<VistaMenuPage> OpenGroup(VistaMenuGroup group) => Request(() => navigation.OpenGroup(group));
+
+        internal Task<VistaMenuPage> Submit(string text) => Request(() => navigation.Submit(text));
+
+        internal Task<VistaMenuPage> Select(VistaMenuChoice choice) => Request(() => navigation.Select(choice));
+
+        internal Task<VistaMenuPage> Breadcrumb(int index) => Request(() => navigation.Breadcrumb(index));
+
+        internal Task<VistaMenuPage> Back() => Request(navigation.Back);
+
+        private Task<VistaMenuPage> Request(Func<VistaMenuPage> command)
+        {
+            var result = new TaskCompletionSource<VistaMenuPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+            commands.Add(() =>
+            {
+                try
+                {
+                    if (ended)
+                        throw new VistaMenuSessionEndedException();
+                    using (Deadline(NativeCallDeadlineMilliseconds, SignInOutcome.SessionEnded))
+                        result.SetResult(command());
+                }
+                catch (VistaMenuSessionEndedException error)
+                {
+                    ended = true;
+                    result.SetException(error);
+                }
+                catch (Exception error)
+                {
+                    result.SetException(error);
+                }
+            });
+            return result.Task;
+        }
+
+        private void Run(string address, int port, int signInTimeout, bool signInOnly)
+        {
+            SignInOutcome outcome = SignInOutcome.BrokerFailure;
+            try
+            {
+                using (Deadline(signInTimeout, SignInOutcome.TimedOut))
+                {
+                    broker = RpcbCreate();
+                    if (broker == IntPtr.Zero)
+                        return;
+                    RpcbPropSet(broker, "Server", address);
+                    RpcbPropSet(broker, "ListenerPort", port.ToString(CultureInfo.InvariantCulture));
+                    // The native Broker handles Access and Verify codes inside its own dialog.
+                    RpcbPropSet(broker, "Connected", "1");
+                    if (!IsConnected())
+                    {
+                        outcome = SignInOutcome.Incomplete;
+                        return;
+                    }
+                }
+
+                if (signInOnly)
+                {
+                    outcome = SignInOutcome.SignedIn;
+                    return;
+                }
+
+                outcome = SignInOutcome.MenuUnavailable;
+                using (Deadline(NativeCallDeadlineMilliseconds, SignInOutcome.MenuUnavailable))
+                {
+                    RpcbPropSet(broker, "RPCTimeLimit", "18");
+                    if (!RpcbCreateContext(broker, ContextName))
+                        return;
+                    FirstPage = navigation.OpenGroup(VistaMenuGroup.Primary);
+                }
+
+                outcome = SignInOutcome.SignedIn;
+                startup.SetResult(outcome);
+                foreach (var command in commands.GetConsumingEnumerable())
+                    command();
+            }
+            catch (Exception)
+            {
+                // The cover reports only the phase of failure. Broker payloads are not logged.
+            }
+            finally
+            {
+                try
+                {
+                    if (broker != IntPtr.Zero)
+                    {
+                        using (Deadline(NativeCallDeadlineMilliseconds, outcome))
+                            RpcbFree(broker);
+                    }
+                }
+                finally
+                {
+                    startup.TrySetResult(outcome);
+                }
+            }
+        }
+
+        private string ReadMenu(VistaMenuGroup group, string path, int offset)
+        {
+            try
+            {
+                if (!IsConnected())
+                    throw new VistaMenuSessionEndedException();
+
+                string section = group == VistaMenuGroup.Primary ? "P" :
+                    group == VistaMenuGroup.Secondary ? "S" : "C";
+                RpcbPropSet(broker, "ClearParameters", "1");
+                RpcbPropSet(broker, "RemoteProcedure", ReadMenuProcedure);
+                RpcbParamSet(broker, 0, 0, section);
+                RpcbParamSet(broker, 1, 0, path);
+                RpcbParamSet(broker, 2, 0, offset.ToString(CultureInfo.InvariantCulture));
+                // This RPC owns its server-side 8 KiB reply limit. The DLL API does not take a capacity.
+                var result = new byte[65536];
+                RpcbCall(broker, result);
+                if (!IsConnected())
+                    throw new VistaMenuSessionEndedException();
+                int end = Array.IndexOf(result, (byte)0);
+                if (end < 0 || end > 8192)
+                    return null;
+                for (int index = 0; index < end; index++)
+                    if (result[index] > 127)
+                        return null;
+                return Encoding.ASCII.GetString(result, 0, end);
+            }
+            catch (SEHException)
+            {
+                throw new VistaMenuSessionEndedException();
+            }
+        }
+
+        private bool IsConnected()
+        {
+            var result = new byte[256];
+            RpcbPropGet(broker, "Connected", result);
+            return result[0] == (byte)'1' && result[1] == 0;
+        }
+
+        private static System.Threading.Timer Deadline(int milliseconds, SignInOutcome outcome)
+        {
+            return new System.Threading.Timer(_ => Environment.Exit((int)outcome),
+                null, milliseconds, Timeout.Infinite);
+        }
+
+        public void Dispose()
+        {
+            commands.CompleteAdding();
+            brokerThread.Join();
+            commands.Dispose();
+        }
+    }
+}

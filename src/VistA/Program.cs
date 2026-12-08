@@ -1,8 +1,8 @@
 using System;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -14,25 +14,16 @@ namespace VistaStartup
         Incomplete = 1,
         Busy = 2,
         BrokerFailure = 3,
+        MenuUnavailable = 4,
+        SessionEnded = 5,
         TimedOut = 124
     }
 
     internal static class Program
     {
-        private const string BrokerDll = "Bapi32.dll";
         internal const int MaximumSignInTimeoutMilliseconds = 600000;
-
-        [DllImport(BrokerDll, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
-        private static extern IntPtr RpcbCreate();
-
-        [DllImport(BrokerDll, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
-        private static extern void RpcbFree(IntPtr broker);
-
-        [DllImport(BrokerDll, ExactSpelling = true, CharSet = CharSet.Ansi, CallingConvention = CallingConvention.StdCall)]
-        private static extern void RpcbPropSet(IntPtr broker, string name, string value);
-
-        [DllImport(BrokerDll, ExactSpelling = true, CharSet = CharSet.Ansi, CallingConvention = CallingConvention.StdCall)]
-        private static extern void RpcbPropGet(IntPtr broker, string name, [Out] byte[] value);
+        internal const int MenuStartupAllowanceMilliseconds = 40000;
+        internal const string MenuReadyNamePrefix = @"Local\TouVistA.MenuReady.";
 
         [STAThread]
         private static int Main(string[] args)
@@ -42,15 +33,41 @@ namespace VistaStartup
                 IPAddress address;
                 int port;
                 int timeout;
-                if (args.Length == 4 && args[0] == "--broker-sign-in"
-                    && IPAddress.TryParse(args[1], out address) && address.AddressFamily == AddressFamily.InterNetwork
-                    && int.TryParse(args[2], NumberStyles.None, CultureInfo.InvariantCulture, out port)
-                    && port >= 1 && port <= 65535
-                    && int.TryParse(args[3], NumberStyles.None, CultureInfo.InvariantCulture, out timeout)
-                    && timeout >= 100 && timeout <= MaximumSignInTimeoutMilliseconds)
-                    return (int)RunBrokerSignIn(address.ToString(), port, timeout);
+                if ((args.Length != 4 && args.Length != 6) || args[0] != "--broker-sign-in"
+                    || !IPAddress.TryParse(args[1], out address) || address.AddressFamily != AddressFamily.InterNetwork
+                    || !int.TryParse(args[2], NumberStyles.None, CultureInfo.InvariantCulture, out port)
+                    || port < 1 || port > 65535
+                    || !int.TryParse(args[3], NumberStyles.None, CultureInfo.InvariantCulture, out timeout)
+                    || timeout < 100 || timeout > MaximumSignInTimeoutMilliseconds)
+                    return (int)SignInOutcome.BrokerFailure;
 
-                return (int)SignInOutcome.BrokerFailure;
+                if (args.Length == 4)
+                    return (int)RunBrokerSession(address.ToString(), port, timeout, null);
+
+                Guid menuReadyId;
+                int ownerId;
+                if (!Guid.TryParseExact(args[4], "N", out menuReadyId)
+                    || !int.TryParse(args[5], NumberStyles.None, CultureInfo.InvariantCulture, out ownerId))
+                    return (int)SignInOutcome.BrokerFailure;
+                try
+                {
+                    using (var owner = Process.GetProcessById(ownerId))
+                    using (var menuReady = EventWaitHandle.OpenExisting(MenuReadyNamePrefix + menuReadyId.ToString("N")))
+                    using (var ownerWatch = new System.Threading.Timer(_ =>
+                    {
+                        if (owner.HasExited)
+                            Environment.Exit((int)SignInOutcome.SessionEnded);
+                    }, null, 1000, 1000))
+                        return (int)RunBrokerSession(address.ToString(), port, timeout, menuReady);
+                }
+                catch (ArgumentException)
+                {
+                    return (int)SignInOutcome.BrokerFailure;
+                }
+                catch (WaitHandleCannotBeOpenedException)
+                {
+                    return (int)SignInOutcome.BrokerFailure;
+                }
             }
 
             bool firstWindow;
@@ -61,8 +78,7 @@ namespace VistaStartup
 
                 try
                 {
-                    Application.EnableVisualStyles();
-                    Application.SetCompatibleTextRenderingDefault(false);
+                    InitializeForms();
                     Application.Run(new StartupCoverForm());
                     return 0;
                 }
@@ -73,7 +89,13 @@ namespace VistaStartup
             }
         }
 
-        private static SignInOutcome RunBrokerSignIn(string address, int port, int timeout)
+        private static void InitializeForms()
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+        }
+
+        private static SignInOutcome RunBrokerSession(string address, int port, int timeout, EventWaitHandle menuReady)
         {
             bool firstOperation;
             using (var operation = new Mutex(true, @"Local\TouPatientPilot.BrokerOperation", out firstOperation))
@@ -81,41 +103,33 @@ namespace VistaStartup
                 if (!firstOperation)
                     return SignInOutcome.Busy;
 
-                using (var watchdog = new System.Threading.Timer(
-                    state => Environment.Exit((int)SignInOutcome.TimedOut), null, timeout, Timeout.Infinite))
+                try
                 {
-                    try
-                    {
-                        IntPtr broker = RpcbCreate();
-                        if (broker == IntPtr.Zero)
-                            return SignInOutcome.BrokerFailure;
+                    if (menuReady != null)
+                        InitializeForms();
 
-                        try
-                        {
-                            RpcbPropSet(broker, "Server", address);
-                            RpcbPropSet(broker, "ListenerPort", port.ToString(CultureInfo.InvariantCulture));
-                            RpcbPropSet(broker, "Connected", "1");
+                    using (var session = new VistaBrokerMenuSession(address, port, timeout, menuReady == null))
+                    {
+                        var outcome = session.Startup.GetAwaiter().GetResult();
+                        if (outcome != SignInOutcome.SignedIn || menuReady == null)
+                            return outcome;
 
-                            // The native Broker handles Access and Verify codes inside its own dialog.
-                            byte[] connected = new byte[256];
-                            RpcbPropGet(broker, "Connected", connected);
-                            return connected[0] == (byte)'1' && connected[1] == 0
-                                ? SignInOutcome.SignedIn
-                                : SignInOutcome.Incomplete;
-                        }
-                        finally
+                        using (var form = new VistaMenuForm(session.FirstPage, session.OpenGroup, session.Submit,
+                            session.Select, session.Breadcrumb, session.Back))
                         {
-                            RpcbFree(broker);
+                            form.Shown += (sender, e) => menuReady.Set();
+                            Application.Run(form);
                         }
+                        return SignInOutcome.SignedIn;
                     }
-                    catch (Exception)
-                    {
-                        return SignInOutcome.BrokerFailure;
-                    }
-                    finally
-                    {
-                        operation.ReleaseMutex();
-                    }
+                }
+                catch (Exception)
+                {
+                    return SignInOutcome.BrokerFailure;
+                }
+                finally
+                {
+                    operation.ReleaseMutex();
                 }
             }
         }

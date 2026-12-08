@@ -1,0 +1,60 @@
+# Install the VistA menu browsing interface
+
+Use the installed Caché and FileMan tooling as a server administrator on the authorized TOU test instance. The x86 Release build of src/VistA/VistA.csproj opens this interface after native Broker sign-in. Preserve a verified pre-change backup under the project's approved backup procedure. Confirm that ZVCMENU, ZVC MENU READ, and ZVC VISTA WORKSPACE are free in this instance before adding anything.
+
+1. In the TOU namespace, import and compile `src/server/ZVCMENU.mac` as the project-owned routine ZVCMENU. In a TOU programmer session, use the Caché import dialog or check the status from $SYSTEM.OBJ.Load with the source file path and the "ck" flags. Leave the installed Kernel and Broker routines intact. Register only the READ entry point for application use.
+2. Using FileMan, register REMOTE PROCEDURE (#8994) entry `ZVC MENU READ`, tag `READ`, routine `ZVCMENU`, return value type `SINGLE VALUE`. Leave word wrap, global return and debug settings off. Describe its three literal inputs in order as SECTION, PATH and OFFSET. OFFSET starts at 0. This interface is for authenticated application users only.
+3. Using Menu Management, create OPTION (#19) entry `ZVC VISTA WORKSPACE` of type Broker (Client/Server). Its RPC multiple should contain only `ZVC MENU READ`. Leave entry and exit actions empty. Follow normal MenuMan authorization and place this application context in Secondary Menu Options for only the explicitly approved test accounts. This type B option is hidden from normal terminal menu listing. It grants this single application RPC and does not add terminal menu or key privileges. Do not attach the option to a shared menu tree or the existing CPRS context.
+4. Confirm the context and list call under the approved ordinary operator identities through the standard Broker sign-in. Compare the primary title, actual direct children, ordering, synonyms, and enabled or unavailable states against the same identities' authorized terminal menus. Check an unassigned identity cannot open the context. Do not grant keys or broader context just to make a test pass.
+
+The RPC uses the authenticated Broker DUZ and accepts no user number. Section P starts at NEW PERSON primary menu, section S at the user's secondary entries, and section C at XUCOMMAND. Nonempty paths contain only menu edge IDs relative to their own root. Invalid or unavailable path steps are denied. The B and S option types remain hidden in the normal list. Non-menu choices are displayed as legacy entries. Device-specific options are unavailable in this desktop client because it has no assigned roll-and-scroll device. The interface never executes leaf options.
+
+The response is a CRLF-delimited ASCII string. Header is `MENU|1|status|title|nextOffset`. A row is `ITEM|edge|type|synonym|label|state|formalOptionName|reason`. States are OPEN, LEGACY or UNAVAILABLE. Reasons include OUT_OF_ORDER, TIME_RESTRICTED, DEVICE_RESTRICTED, CYCLIC_MENU and DEPTH_LIMIT. Hidden lock failures have no rows. Failure headers use NO_PRIMARY, NO_ACCESS, INVALID_PATH, TOO_LARGE or ERROR with empty title and continuation. OK can have zero rows. An empty nextOffset means complete. Requests have at most twelve positive signed 32-bit path components and pages have at most 64 rows and 8192 bytes. Repeat the request with the returned offset to continue. A menu with an edge outside the wire range or more than 4096 edges is explicitly rejected. Unsupported characters in display text are replaced with spaces for the ANSI Broker DLL.
+
+The routine uses the installed option definitions and read-only portions of XQCHK, XQCHK2, and XQCHK3. It does not invoke the terminal renderer or rebuild the computed menu tree. Retest against Kernel if its patch level changes. Display and selection are separate from workflow authorization. Existing legacy workflows stay in the terminal until mapped to an individually approved interface.
+
+To roll back, remove only the new context from the authorized test accounts, remove its RPC association and newly added FileMan records, and remove only ZVCMENU after confirming no dependents. Verify pre-existing menu and key assignments remain intact. Retain the backup and use the installation audit record to resolve any unrelated local changes.
+
+## Exact installed FileMan fields
+
+Values in this table are internal codes for set-of-codes fields.
+
+| File and field | Value |
+| --- | --- |
+| REMOTE PROCEDURE (#8994) NAME (#.01), TAG (#.02), ROUTINE (#.03) | ZVC MENU READ, READ, ZVCMENU |
+| RETURN VALUE TYPE (#.04) | 1, SINGLE VALUE |
+| AVAILABILITY (#.05), INACTIVE (#.06) | R, RESTRICTED and 0, ACTIVE |
+| CLIENT MANAGER (#.07), WORD WRAP ON (#.08), VERSION (#.09) | Blank, 0 FALSE, 1 |
+| SUPPRESS RDV USER SETUP (#.1), APP PROXY ALLOWED (#.11) | 0, No for both |
+| DESCRIPTION (#1), RETURN PARAMETER DESCRIPTION (#3) | Current authenticated user's menu metadata. Version 1 protocol above. |
+| OPTION (#19) NAME (#.01), MENU TEXT (#1), TYPE (#4) | ZVC VISTA WORKSPACE, VistA Workspace, B |
+| OPTION LOCK (#3), REVERSE/NEGATIVE LOCK (#3.01), EXIT ACTION (#15), ENTRY ACTION (#20) | Blank. Access comes from the explicit assignments. |
+| OPTION RPC multiple (#320), subfile #19.05 RPC pointer (#.01) | ZVC MENU READ, the sole association |
+| Subfile #19.05 RPCKEY (#1), RULES (#2) | Blank |
+| NEW PERSON (#200) SECONDARY MENU OPTIONS (#203), subfile #200.03 pointer (#.01) | ZVC VISTA WORKSPACE on each explicitly approved account only |
+
+REMOTE PROCEDURE INPUT PARAMETER multiple (#2, subfile #8994.02) uses fields #.01 name, #.02 type, #.03 maximum length, #.04 required, and #.05 sequence. Type is 1 (LITERAL) for all three.
+
+| Name | Maximum length | Required | Sequence |
+| --- | --- | --- | --- |
+| SECTION | 1 | 1 | 1 |
+| PATH | 131 | 0 | 2 |
+| OFFSET | 8 | 0 | 3 |
+
+Create the context with no user assignments. Verify the exact new names and sole RPC association first, then add the context using normal MenuMan controls only to owner-approved test identities. Record the FileMan identifiers created by this run. If any step fails, leave the context unassigned and clean up only the new records. A Caché routine compile and manual FileMan filing do not form one atomic transaction.
+
+## Verification from a local TOU programmer session
+
+These read-only checks isolate server-side behavior. They do not authenticate a Broker operator or prove context authorization. Start a private TOU session for the probes. Do not print access codes, verify codes, or user records.
+
+```text
+NEW DUZ,DT,U,REPLY SET DUZ=0,DT=$$DT^XLFDT,U="^" DO READ^ZVCMENU(.REPLY,"P","",0) WRITE $PIECE(REPLY,"|",3),!
+```
+
+Expect NO_ACCESS. Repeat individually for the ordinary and restricted dummy accounts by replacing the symbolic approvedTestIen with the owner's explicitly identified number in file #200.
+
+```text
+NEW DUZ,DT,U,REPLY SET DUZ=approvedTestIen,DT=$$DT^XLFDT,U="^" DO READ^ZVCMENU(.REPLY,"P","",0) WRITE $PIECE(REPLY,"|",3),!
+```
+
+Expect OK for an active fixture with an available primary menu. Compare only approved menu data to the same person's terminal, including an actual submenu, an unauthorized or nonexistent path, and separate S and C scopes. Confirm the real Broker accepts the context for an assigned ordinary user and denies it for a deliberately unassigned ordinary user.

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace VistaStartup
@@ -11,8 +12,10 @@ namespace VistaStartup
     public partial class StartupCoverForm : Form
     {
         private Process signInWorker;
+        private EventWaitHandle menuReady;
         private readonly Stopwatch signInClock = new Stopwatch();
         private bool stopForTimeout;
+        private bool menuOpened;
 
         [Category("VistA Broker"), DefaultValue("127.0.0.1")]
         [Description("IPv4 address of the approved VistA Broker.")]
@@ -48,11 +51,18 @@ namespace VistaStartup
             signInButton.Enabled = false;
             statusLabel.Text = "Waiting for VistA sign-in...";
             stopForTimeout = false;
+            menuOpened = false;
+
+            string readyId = Guid.NewGuid().ToString("N");
+            int coverProcessId;
+            using (Process coverProcess = Process.GetCurrentProcess())
+                coverProcessId = coverProcess.Id;
             var workerStart = new ProcessStartInfo
             {
                 FileName = Application.ExecutablePath,
                 Arguments = "--broker-sign-in " + address + " " + BrokerPort.ToString(CultureInfo.InvariantCulture)
-                    + " " + SignInTimeoutMilliseconds.ToString(CultureInfo.InvariantCulture),
+                    + " " + SignInTimeoutMilliseconds.ToString(CultureInfo.InvariantCulture)
+                    + " " + readyId + " " + coverProcessId.ToString(CultureInfo.InvariantCulture),
                 WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory,
                 UseShellExecute = false,
                 CreateNoWindow = true
@@ -60,6 +70,7 @@ namespace VistaStartup
 
             try
             {
+                menuReady = new EventWaitHandle(false, EventResetMode.ManualReset, Program.MenuReadyNamePrefix + readyId);
                 signInWorker = Process.Start(workerStart);
                 if (signInWorker == null)
                     throw new InvalidOperationException("The Broker worker did not start.");
@@ -68,13 +79,11 @@ namespace VistaStartup
             }
             catch (Win32Exception)
             {
-                signInButton.Enabled = true;
-                statusLabel.Text = "Could not open VistA sign-in.";
+                FinishAttempt("Could not open VistA sign-in.");
             }
             catch (InvalidOperationException)
             {
-                signInButton.Enabled = true;
-                statusLabel.Text = "Could not open VistA sign-in.";
+                FinishAttempt("Could not open VistA sign-in.");
             }
         }
 
@@ -85,7 +94,15 @@ namespace VistaStartup
 
             if (!signInWorker.HasExited)
             {
-                if (!stopForTimeout && signInClock.ElapsedMilliseconds >= SignInTimeoutMilliseconds)
+                if (!menuOpened && menuReady.WaitOne(0))
+                {
+                    menuOpened = true;
+                    signInClock.Stop();
+                    Hide();
+                }
+
+                if (!menuOpened && signInClock.ElapsedMilliseconds >=
+                    SignInTimeoutMilliseconds + Program.MenuStartupAllowanceMilliseconds)
                 {
                     stopForTimeout = true;
                     try { signInWorker.Kill(); }
@@ -96,30 +113,50 @@ namespace VistaStartup
             }
 
             var outcome = stopForTimeout ? SignInOutcome.TimedOut : (SignInOutcome)signInWorker.ExitCode;
-            signInTimer.Stop();
-            signInClock.Stop();
-            signInWorker.Dispose();
-            signInWorker = null;
-            signInButton.Enabled = true;
-
             switch (outcome)
             {
                 case SignInOutcome.SignedIn:
-                    statusLabel.Text = "VistA sign-in successful.";
+                    FinishAttempt("Signed out of VistA.");
                     break;
                 case SignInOutcome.Incomplete:
-                    statusLabel.Text = "VistA sign-in was not completed.";
+                    FinishAttempt("VistA sign-in was not completed.");
                     break;
                 case SignInOutcome.Busy:
-                    statusLabel.Text = "Another VistA sign-in is already running.";
+                    FinishAttempt("Another VistA sign-in is already running.");
                     break;
                 case SignInOutcome.TimedOut:
-                    statusLabel.Text = "VistA sign-in timed out.";
+                    FinishAttempt("VistA sign-in timed out.");
+                    break;
+                case SignInOutcome.MenuUnavailable:
+                    FinishAttempt("Signed in, but VistA could not open your menu.");
+                    break;
+                case SignInOutcome.SessionEnded:
+                    FinishAttempt("The VistA session ended. Sign in to continue.");
                     break;
                 default:
-                    statusLabel.Text = "Could not complete VistA sign-in.";
+                    FinishAttempt(menuOpened ? "The VistA session ended. Sign in to continue."
+                        : "Could not complete VistA sign-in.");
                     break;
             }
+        }
+
+        private void FinishAttempt(string status)
+        {
+            signInTimer.Stop();
+            signInClock.Stop();
+            signInWorker?.Dispose();
+            signInWorker = null;
+            menuReady?.Dispose();
+            menuReady = null;
+            signInButton.Enabled = true;
+            statusLabel.Text = status;
+            if (menuOpened)
+            {
+                menuOpened = false;
+                Show();
+                Activate();
+            }
+            signInButton.Focus();
         }
 
         private void StartupCoverForm_FormClosing(object sender, FormClosingEventArgs e)
@@ -141,9 +178,10 @@ namespace VistaStartup
             }
 
             signInTimer.Stop();
-            signInClock.Stop();
             signInWorker.Dispose();
             signInWorker = null;
+            menuReady?.Dispose();
+            menuReady = null;
         }
     }
 }
