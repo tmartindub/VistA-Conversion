@@ -16,6 +16,7 @@ namespace VistaStartup
         internal bool CanGoBack => Breadcrumbs.Count > 1 || Group != VistaMenuGroup.Primary;
         internal bool ShowsMatches { get; }
         internal bool EndsSession { get; }
+        internal bool OpensMailReader { get; }
         internal bool HasPreviousMatches { get; }
         internal bool HasMoreMatches { get; }
         internal IReadOnlyList<string> Breadcrumbs { get; }
@@ -23,7 +24,7 @@ namespace VistaStartup
 
         internal VistaMenuPage(VistaMenuGroup group, string title, string status,
             IReadOnlyList<string> breadcrumbs, IReadOnlyList<VistaMenuChoice> choices, bool showsMatches, bool endsSession,
-            bool hasPreviousMatches = false, bool hasMoreMatches = false)
+            bool hasPreviousMatches = false, bool hasMoreMatches = false, bool opensMailReader = false)
         {
             Group = group;
             Title = title;
@@ -32,6 +33,7 @@ namespace VistaStartup
             Choices = choices;
             ShowsMatches = showsMatches;
             EndsSession = endsSession;
+            OpensMailReader = opensMailReader;
             HasPreviousMatches = hasPreviousMatches;
             HasMoreMatches = hasMoreMatches;
         }
@@ -211,6 +213,8 @@ namespace VistaStartup
             {
                 if (choice.OptionName == "XUHALT")
                     return Page("", endsSession: true);
+                if (choice.OptionName == "XMREAD")
+                    return Page("", shownChoices, showsMatches, opensMailReader: true);
                 if (choice.OptionName == "XMNEW" && readInbox != null)
                     return Page(InboxStatus(readInbox()), shownChoices, showsMatches);
                 return Page(choice.Text + " is currently unavailable.", shownChoices, showsMatches);
@@ -409,14 +413,14 @@ namespace VistaStartup
         }
 
         private VistaMenuPage Page(string status, VistaMenuChoice[] choices = null, bool matching = false,
-            bool endsSession = false)
+            bool endsSession = false, bool opensMailReader = false)
         {
             shownChoices = choices ?? current.Choices;
             showsMatches = matching;
             if (!matching)
                 ClearJumpSearch();
             return new VistaMenuPage(current.Group, current.Title, status, current.Breadcrumbs, shownChoices, matching,
-                endsSession, previousJumpOffsets.Count != 0, nextJumpOffset != 0);
+                endsSession, previousJumpOffsets.Count != 0, nextJumpOffset != 0, opensMailReader);
         }
 
         private MenuBranch TryReadBranch(VistaMenuGroup group, string path, string[] ancestors)

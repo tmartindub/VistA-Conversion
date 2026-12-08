@@ -82,3 +82,13 @@ The menu opens maximized. Blank Enter clears a match list or goes up one menu le
 The reply starts with `JUMP|1|OK|<next offset>`. Each row is `ITEM|<P/S/C>|<parent path>|<edge>|<type>|<synonym>|<label>|<option name>|<root title>|<ancestor title>...`. An empty continuation marks the last page. A zero edge represents an authorized group root. An error or size-bound reply contains a status without an offset or rows. The routine validates access along each branch and performs matching before sending any result. Selecting a match verifies the route again before opening it.
 
 To roll back this upgrade, remove the `ZVC MENU JUMP` association and RPC and the ZVCJUMP routine. Restore the previously exported ZVCMENU routine and that version's PATH parameter length from the pre-change ZIP.
+
+## Add the RML message reader
+
+1. Load and compile `src/server/ZVCREAD.mac` in TOU alongside ZVCMENU. Create restricted, active, single-value Broker RPCs `ZVC MAIL IN LIST` (`LIST`) and `ZVC MAIL READ` (`READ`). Use version 1 with no word wrap and no application proxy. Associate both with `ZVC VISTA WORKSPACE`. Leave the existing context grants and RPC associations in place.
+2. Give the list RPC one literal input, `BEFORE`, length 10. For the body RPC, use literal inputs `SEQUENCE`, `ID` and `AFTER` in that order with lengths 10, 15 and 10. The client sends zero for the first page. Subsequent requests use the cursor from the previous page.
+3. Open **MailMan Menu** and choose **Read/Manage Messages (RML)**. Select a message in the IN basket to show its original text in regular Tahoma 15 pt. Verify that the listed message and its rendered body match MailMan and that the mailbox read state is preserved.
+
+The server derives the mailbox from the signed-in Broker user. It checks access to XMREAD and verifies the current IN-basket entry on each body page. MailMan supplies the header and original text. The RPC returns bounded, versioned pages with UTF-8 Base64 text fields. The form renders those fields as literal text.
+
+To roll back, remove the two RML RPC associations, the corresponding FileMan REMOTE PROCEDURE entries, and the project-owned ZVCREAD routine. The preceding menu and IN-summary associations remain available.

@@ -16,6 +16,8 @@ namespace VistaStartup
         private const string ReadMenuProcedure = "ZVC MENU READ";
         private const string SearchMenuProcedure = "ZVC MENU JUMP";
         private const string ReadInboxProcedure = "ZVC MAIL IN SUMMARY";
+        private const string ListInboxProcedure = "ZVC MAIL IN LIST";
+        private const string ReadMessageProcedure = "ZVC MAIL READ";
         private const int NativeCallDeadlineMilliseconds = 35000;
 
         private readonly BlockingCollection<Action> commands = new BlockingCollection<Action>();
@@ -71,9 +73,18 @@ namespace VistaStartup
 
         internal Task<VistaMenuPage> TurnMatchPage(bool next) => Request(() => navigation.TurnMatchPage(next));
 
-        private Task<VistaMenuPage> Request(Func<VistaMenuPage> command)
+        internal Task<MailManInboxPage> ListMail(int before) =>
+            Request(() => MailManReader.ReadInbox(
+                CallProcedure(ListInboxProcedure, before.ToString(CultureInfo.InvariantCulture)), before));
+
+        internal Task<MailManMessage> ReadMail(MailManInboxEntry entry) =>
+            Request(() => MailManReader.ReadMessage(entry, after => CallProcedure(ReadMessageProcedure,
+                entry.Sequence.ToString(CultureInfo.InvariantCulture), entry.Id.ToString(CultureInfo.InvariantCulture),
+                after.ToString(CultureInfo.InvariantCulture))));
+
+        private Task<T> Request<T>(Func<T> command)
         {
-            var result = new TaskCompletionSource<VistaMenuPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var result = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
             commands.Add(() =>
             {
                 try

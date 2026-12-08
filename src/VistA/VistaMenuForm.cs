@@ -13,6 +13,7 @@ namespace VistaStartup
         private readonly Func<int, Task<VistaMenuPage>> breadcrumb;
         private readonly Func<Task<VistaMenuPage>> back;
         private readonly Func<bool, Task<VistaMenuPage>> turnMatchPage;
+        private readonly Func<VistaMailReaderForm> createMailReader;
         private VistaMenuPage currentPage;
         private bool requestInProgress;
         private bool sessionEnded;
@@ -25,7 +26,7 @@ namespace VistaStartup
         internal VistaMenuForm(VistaMenuPage firstPage, Func<VistaMenuGroup, Task<VistaMenuPage>> openGroup,
             Func<string, Task<VistaMenuPage>> submit, Func<VistaMenuChoice, Task<VistaMenuPage>> select,
             Func<int, Task<VistaMenuPage>> breadcrumb, Func<Task<VistaMenuPage>> back,
-            Func<bool, Task<VistaMenuPage>> turnMatchPage = null) : this()
+            Func<bool, Task<VistaMenuPage>> turnMatchPage = null, Func<VistaMailReaderForm> createMailReader = null) : this()
         {
             this.openGroup = openGroup ?? throw new ArgumentNullException(nameof(openGroup));
             this.submit = submit ?? throw new ArgumentNullException(nameof(submit));
@@ -33,6 +34,7 @@ namespace VistaStartup
             this.breadcrumb = breadcrumb ?? throw new ArgumentNullException(nameof(breadcrumb));
             this.back = back ?? throw new ArgumentNullException(nameof(back));
             this.turnMatchPage = turnMatchPage;
+            this.createMailReader = createMailReader;
             DisplayPage(firstPage ?? throw new ArgumentNullException(nameof(firstPage)));
             SetNavigationEnabled(true);
         }
@@ -216,6 +218,16 @@ namespace VistaStartup
                 }
                 DisplayPage(nextPage);
                 optionTextBox.Clear();
+                if (nextPage.OpensMailReader)
+                {
+                    if (createMailReader == null)
+                        throw new InvalidOperationException("The MailMan reader is unavailable.");
+                    using (var reader = createMailReader())
+                    {
+                        if (reader.ShowDialog(this) == DialogResult.Abort)
+                            throw new VistaMenuSessionEndedException();
+                    }
+                }
             }
             catch (VistaMenuSessionEndedException)
             {

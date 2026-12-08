@@ -658,8 +658,11 @@ internal static class KernelMenuTests
             () => { calls++; return "MAIL|1|OK|IN|7|2"; });
         var page = navigation.OpenGroup(VistaMenuGroup.Primary);
         Require(calls == 0, "Opening the menu fetched the inbox before selection.");
-        Require(navigation.Submit("RML").Status == "Read/Manage Messages is currently unavailable." && calls == 0,
-            "An unrelated MailMan choice fetched the inbox.");
+        var reader = navigation.Submit("RML");
+        Require(reader.OpensMailReader && reader.Title == page.Title && !reader.EndsSession && calls == 0,
+            "RML did not open the message reader without querying the NML counts.");
+        Require(navigation.Select(page.Choices.Last()).OpensMailReader,
+            "Clicking Read/Manage Messages did not open the same reader.");
         Require(navigation.Submit("NML").Status == "IN basket has 7 messages, including 2 new." && calls == 1,
             "The MailMan synonym did not display the exact counts.");
         Require(navigation.Select(page.Choices.First()).Status == "IN basket has 7 messages, including 2 new." && calls == 2,

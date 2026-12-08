@@ -18,6 +18,13 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="VistaBrokerMenuSession.cs" />
+    <Compile Include="MailManReader.cs" />
+    <Compile Include="VistaMailReaderForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="VistaMailReaderForm.Designer.cs">
+      <DependentUpon>VistaMailReaderForm.cs</DependentUpon>
+    </Compile>
     <Compile Include="VistaMenuNavigation.cs" />
     <Compile Include="VistaMenuForm.cs">
       <SubType>Form</SubType>
