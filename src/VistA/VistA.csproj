@@ -16,7 +16,21 @@
     <Reference Include="System.Windows.Forms" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <None Include="Terminal\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="KernelTerminalSession.cs" />
+    <Compile Include="KernelTerminalLaunch.cs" />
+    <Compile Include="VistaKernelTerminalForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="VistaKernelTerminalForm.Designer.cs">
+      <DependentUpon>VistaKernelTerminalForm.cs</DependentUpon>
+    </Compile>
     <Compile Include="VistaBrokerMenuSession.cs" />
     <Compile Include="MailManReader.cs" />
     <Compile Include="MailManCompose.cs" />

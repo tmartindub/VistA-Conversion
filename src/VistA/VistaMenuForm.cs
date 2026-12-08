@@ -14,6 +14,7 @@ namespace VistaStartup
         private readonly Func<Task<VistaMenuPage>> back;
         private readonly Func<bool, Task<VistaMenuPage>> turnMatchPage;
         private readonly Func<string, Form> createWorkflow;
+        private readonly Func<VistaMenuChoice, Task<Form>> createTerminal;
         private VistaMenuPage currentPage;
         private bool requestInProgress;
         private bool sessionEnded;
@@ -27,7 +28,7 @@ namespace VistaStartup
             Func<string, Task<VistaMenuPage>> submit, Func<VistaMenuChoice, Task<VistaMenuPage>> select,
             Func<int, Task<VistaMenuPage>> breadcrumb, Func<Task<VistaMenuPage>> back,
             Func<bool, Task<VistaMenuPage>> turnMatchPage = null,
-            Func<string, Form> createWorkflow = null) : this()
+            Func<string, Form> createWorkflow = null, Func<VistaMenuChoice, Task<Form>> createTerminal = null) : this()
         {
             this.openGroup = openGroup ?? throw new ArgumentNullException(nameof(openGroup));
             this.submit = submit ?? throw new ArgumentNullException(nameof(submit));
@@ -36,6 +37,7 @@ namespace VistaStartup
             this.back = back ?? throw new ArgumentNullException(nameof(back));
             this.turnMatchPage = turnMatchPage;
             this.createWorkflow = createWorkflow;
+            this.createTerminal = createTerminal;
             DisplayPage(firstPage ?? throw new ArgumentNullException(nameof(firstPage)));
             SetNavigationEnabled(true);
         }
@@ -219,10 +221,14 @@ namespace VistaStartup
                 }
                 DisplayPage(nextPage);
                 optionTextBox.Clear();
-                if (nextPage.WorkflowOption != null)
+                if (nextPage.WorkflowOption != null || nextPage.TerminalOption != null)
                 {
-                    using (Form workflow = createWorkflow?.Invoke(nextPage.WorkflowOption))
+                    using (Form workflow = nextPage.WorkflowOption != null
+                        ? createWorkflow?.Invoke(nextPage.WorkflowOption)
+                        : createTerminal == null ? null : await createTerminal(nextPage.TerminalOption))
                     {
+                        if (IsDisposed || Disposing)
+                            return;
                         if (workflow == null)
                             throw new InvalidOperationException("The VistA workflow is unavailable.");
                         if (workflow.ShowDialog(this) == DialogResult.Abort)
@@ -247,6 +253,11 @@ namespace VistaStartup
                 promptLabel.Text = "Your VistA connection ended. Select Sign out to return to the cover.";
                 statusLabel.Text = string.Empty;
                 signOutButton.Focus();
+            }
+            catch (VistaTerminalUnavailableException error)
+            {
+                if (!IsDisposed && !Disposing)
+                    statusLabel.Text = error.Message;
             }
             catch (Exception)
             {

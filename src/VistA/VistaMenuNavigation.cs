@@ -17,6 +17,7 @@ namespace VistaStartup
         internal bool ShowsMatches { get; }
         internal bool EndsSession { get; }
         internal string WorkflowOption { get; }
+        internal VistaMenuChoice TerminalOption { get; }
         internal bool HasPreviousMatches { get; }
         internal bool HasMoreMatches { get; }
         internal IReadOnlyList<string> Breadcrumbs { get; }
@@ -24,7 +25,8 @@ namespace VistaStartup
 
         internal VistaMenuPage(VistaMenuGroup group, string title, string status,
             IReadOnlyList<string> breadcrumbs, IReadOnlyList<VistaMenuChoice> choices, bool showsMatches, bool endsSession,
-            bool hasPreviousMatches = false, bool hasMoreMatches = false, string workflowOption = null)
+            bool hasPreviousMatches = false, bool hasMoreMatches = false, string workflowOption = null,
+            VistaMenuChoice terminalOption = null)
         {
             Group = group;
             Title = title;
@@ -34,6 +36,7 @@ namespace VistaStartup
             ShowsMatches = showsMatches;
             EndsSession = endsSession;
             WorkflowOption = workflowOption;
+            TerminalOption = terminalOption;
             HasPreviousMatches = hasPreviousMatches;
             HasMoreMatches = hasMoreMatches;
         }
@@ -47,20 +50,21 @@ namespace VistaStartup
         internal string Text { get; }
         internal string Description { get; }
         internal string Restriction { get; }
-        internal bool IsMenu { get; }
+        internal char OptionType { get; }
+        internal bool IsMenu => OptionType == 'M';
         internal VistaMenuGroup Group { get; }
         internal string ParentPath { get; }
         internal string[] Breadcrumbs { get; }
 
         internal VistaMenuChoice(int edge, string name, string synonym, string text, string restriction,
-            bool isMenu, VistaMenuGroup group, string parentPath, string[] breadcrumbs)
+            char optionType, VistaMenuGroup group, string parentPath, string[] breadcrumbs)
         {
             Edge = edge;
             OptionName = name;
             Synonym = synonym;
             Text = text;
             Restriction = restriction;
-            IsMenu = isMenu;
+            OptionType = optionType;
             Group = group;
             ParentPath = parentPath;
             Breadcrumbs = breadcrumbs;
@@ -82,6 +86,7 @@ namespace VistaStartup
         private readonly Func<VistaMenuGroup, string, int, string> read;
         private readonly Func<string> readInbox;
         private readonly Func<string, int, string> search;
+        private readonly bool allowKernelTerminal;
         private readonly Stack<int> previousJumpOffsets = new Stack<int>();
         private VistaMenuChoice[] shownChoices;
         private MenuBranch current;
@@ -100,11 +105,12 @@ namespace VistaStartup
         }
 
         internal VistaMenuNavigation(Func<VistaMenuGroup, string, int, string> read, Func<string> readInbox = null,
-            Func<string, int, string> search = null)
+            Func<string, int, string> search = null, bool allowKernelTerminal = false)
         {
             this.read = read;
             this.readInbox = readInbox;
             this.search = search;
+            this.allowKernelTerminal = allowKernelTerminal;
         }
 
         internal VistaMenuPage OpenGroup(VistaMenuGroup group)
@@ -227,6 +233,17 @@ namespace VistaStartup
                 }
                 if (choice.OptionName == "XMNEW" && readInbox != null)
                     return Page(InboxStatus(readInbox()), shownChoices, showsMatches);
+                if (allowKernelTerminal && choice.OptionType == 'A')
+                {
+                    switch (choice.OptionName)
+                    {
+                        case "XUTIME":
+                        case "XUUSERHELP":
+                        case "XUVERSIONEW-HELP":
+                        case "DILIST":
+                            return Page("", shownChoices, showsMatches, terminalOption: choice);
+                    }
+                }
                 return Page(choice.Text + " is currently unavailable.", shownChoices, showsMatches);
             }
             string edge = choice.Edge.ToString(CultureInfo.InvariantCulture);
@@ -395,7 +412,7 @@ namespace VistaStartup
                     || string.IsNullOrWhiteSpace(row[6]) || string.IsNullOrWhiteSpace(row[7])
                     || !seen.Add(row[1] + "|" + path + "|" + row[3]))
                     throw InvalidResponse();
-                choices[index] = new VistaMenuChoice(edge, row[7], row[5], row[6], "", row[4] == "M",
+                choices[index] = new VistaMenuChoice(edge, row[7], row[5], row[6], "", row[4][0],
                     group, path, trail);
             }
             return new JumpResult { Choices = choices, NextOffset = next };
@@ -423,14 +440,14 @@ namespace VistaStartup
         }
 
         private VistaMenuPage Page(string status, VistaMenuChoice[] choices = null, bool matching = false,
-            bool endsSession = false, string workflowOption = null)
+            bool endsSession = false, string workflowOption = null, VistaMenuChoice terminalOption = null)
         {
             shownChoices = choices ?? current.Choices;
             showsMatches = matching;
             if (!matching)
                 ClearJumpSearch();
             return new VistaMenuPage(current.Group, current.Title, status, current.Breadcrumbs, shownChoices, matching,
-                endsSession, previousJumpOffsets.Count != 0, nextJumpOffset != 0, workflowOption);
+                endsSession, previousJumpOffsets.Count != 0, nextJumpOffset != 0, workflowOption, terminalOption);
         }
 
         private MenuBranch TryReadBranch(VistaMenuGroup group, string path, string[] ancestors)
@@ -474,7 +491,7 @@ namespace VistaStartup
                         throw InvalidResponse();
 
                     string restriction = row[5] == "UNAVAILABLE" ? DisplayRestriction(row[7]) : "";
-                    options.Add(new VistaMenuChoice(edge, row[6], row[3], row[4], restriction, row[2] == "M",
+                    options.Add(new VistaMenuChoice(edge, row[6], row[3], row[4], restriction, row[2][0],
                         group, path, breadcrumbs));
                 }
 

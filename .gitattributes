@@ -4,3 +4,9 @@
 *.md text eol=lf
 .gitignore text eol=lf
 .gitattributes text eol=lf
+
+src/VistA/Terminal/xterm.js -text
+src/VistA/Terminal/xterm.css -text
+src/VistA/Terminal/xterm-LICENSE.txt -text
+src/VistA/Terminal/addon-fit.js -text
+src/VistA/Terminal/addon-fit-LICENSE.txt -text

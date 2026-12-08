@@ -1,0 +1,131 @@
+ROUTINE ZVCTERM [Type=MAC]
+ZVCTERM ; VistA Conversion - one-use request for the native Kernel menu
+ Q
+ ;
+LOGIN ; Fixed user-mode Caché entry for the authorized test namespace.
+ I $ZNSPACE'="TOU" H
+ D ^ZU
+ H
+ ;
+REQUEST(REPLY,NAME) ; RPC ZVC TERMINAL REQUEST
+ N U,DT,OPTION,TICKET,KEY,EX
+ S U="^",DT=$$DT^XLFDT,REPLY="TERMINAL|1|NO_ACCESS|"
+ I '$$ACTOR() Q
+ S NAME=$G(NAME),REPLY="TERMINAL|1|INVALID|"
+ I '$$FORMAL(NAME) Q
+ S REPLY="TERMINAL|1|NO_ACCESS|",OPTION=+$O(^DIC(19,"B",NAME,0))
+ I '$$PERMITTED(OPTION,NAME) Q
+ S REPLY="TERMINAL|1|ERROR|",TICKET=$$RANDOM()
+ I '$$ISTICKET(TICKET) Q
+ S KEY=$$KEY(TICKET)
+ L +^XTMP(KEY):1 E  Q
+ TRY {
+  I '$D(^XTMP(KEY)) D
+  . S ^XTMP(KEY,0)=$$FMADD^XLFDT(DT,2)_U_DT_U_"VistA desktop terminal request"
+  . S ^XTMP(KEY,"REQUEST")=DUZ_U_($$SECONDS()+600)_U_OPTION_U_NAME
+  . S REPLY="TERMINAL|1|OK|"_TICKET
+ } CATCH EX {
+  S REPLY="TERMINAL|1|ERROR|"
+ }
+ L -^XTMP(KEY)
+ Q
+ ;
+DISPATCH ; From the assigned terminal MenuMan action, after normal sign-on.
+ N U,DT,TICKET,READOK,NAME,OPTION,KEY,CLAIM,EX,HALT,HALTNODE
+ S U="^",DT=$$DT^XLFDT
+ I '$$NATIVE() D STATUS("UNAVAILABLE") Q
+ W !,"VistA desktop request code: "
+ S READOK=0,TICKET=""
+ X ^%ZOSF("EOFF")
+ TRY {
+  R TICKET:60
+  S READOK=$T
+ } CATCH EX {
+  S READOK=0
+ }
+ X ^%ZOSF("EON")
+ I 'READOK D STATUS("TIMEOUT") Q
+ I '$$ISTICKET(TICKET) D STATUS("UNAVAILABLE") Q
+ S KEY=$$KEY(TICKET),CLAIM=""
+ L +^XTMP(KEY):1 E  D STATUS("UNAVAILABLE") Q
+ TRY {
+  D CLAIM(KEY,.CLAIM)
+ } CATCH EX {
+  S CLAIM=""
+ }
+ L -^XTMP(KEY)
+ I CLAIM="" D STATUS("UNAVAILABLE") Q
+ S OPTION=+$P(CLAIM,U,3),NAME=$P(CLAIM,U,4)
+ I '$$NATIVE()!('$$PERMITTED(OPTION,NAME)) D STATUS("UNAVAILABLE") Q
+ ; Verify the fixed Common halt option before scheduling the native two-option script.
+ S HALT=+$O(^DIC(19,"B","XUHALT",0)),HALTNODE=$G(^DIC(19,HALT,0))
+ I 'HALT!($P(HALTNODE,U,4)'="A") D STATUS("UNAVAILABLE") Q
+ I $G(^DIC(19,HALT,20))'="S:'$D(XQCH) XQCH=""HALT"" G:$L(XQCH)>2 HALT^XQ12 S XQUR=""HALT"" G XPRMP^XQ12" D STATUS("UNAVAILABLE") Q
+ I ($G(^DIC(19,HALT,15))'="")!($G(^DIC(19,HALT,25))'="")!($G(^DIC(19,HALT,26))'="") D STATUS("UNAVAILABLE") Q
+ I $$CHECK^ZVCMENU(HALT)'=HALT!(+$$ACCESS^XQCHK(DUZ,HALT)'>0) D STATUS("UNAVAILABLE") Q
+ I '$$REACHABLE^ZVCPAT(HALT) D STATUS("UNAVAILABLE") Q
+ S XQMM("J")=NAME_";XUHALT"
+ D STATUS("ACCEPTED")
+ Q
+ ;
+CLAIM(KEY,CLAIM) ; Caller holds the per-ticket lock. Only the owning DUZ can claim it.
+ N RECORD
+ S RECORD=$G(^XTMP(KEY,"REQUEST"))
+ I RECORD=""!($P(RECORD,U)'=DUZ) Q
+ I +$P(RECORD,U,2)'>$$SECONDS() K ^XTMP(KEY) Q
+ K ^XTMP(KEY)
+ S CLAIM=RECORD
+ Q
+ ;
+ACTOR()
+ I ($G(DUZ)'?1.10N)!($G(DUZ)'>0)!$D(DUZ("SAV")) Q 0
+ I $G(DUZ("LOA"))=1 Q 0
+ I +$$ACTIVE^XUSER(DUZ)'>0 Q 0
+ Q '(+$$USERTYPE^XUSAP(DUZ,"APPLICATION PROXY")!(+$$USERTYPE^XUSAP(DUZ,"CONNECTOR PROXY")))
+ ;
+NATIVE() ; Confirm this job's live Kernel sign-on and MenuMan stack.
+ N LOG,RECORD
+ I '$$ACTOR() Q 0
+ I $G(^XUTL("XQ",$J,"DUZ"))'=DUZ Q 0
+ I $G(^XUTL("XQ",$J,"T"))<1 Q 0
+ S LOG=+$G(^XUTL("XQ",$J,0)),RECORD=$G(^XUSEC(0,LOG,0))
+ Q ($P(RECORD,U)=DUZ)&($P(RECORD,U,3)=$J)&($P(RECORD,U,4)="")
+ ;
+PERMITTED(OPTION,NAME) ; Only the audited terminal definitions are eligible for handoff.
+ N NODE,ENTRY
+ I OPTION'>0!('$$FORMAL(NAME)) Q 0
+ S ENTRY=$S(NAME="XUTIME":"W !!,$$HTE^XLFDT($H,""P"")",NAME="XUUSERHELP":"S XQH=""XQ-USERHELP"" D EN^XQH",NAME="XUVERSIONEW-HELP":"S XQH=""XUDOC NEW FEATURES*"" D EN^XQH",NAME="DILIST":"D ^DID",1:"")
+ I ENTRY="" Q 0
+ S NODE=$G(^DIC(19,OPTION,0))
+ I ($P(NODE,U)'=NAME)!($P(NODE,U,4)'="A") Q 0
+ I $G(^DIC(19,OPTION,20))'=ENTRY Q 0
+ I ($G(^DIC(19,OPTION,15))'="")!($G(^DIC(19,OPTION,25))'="")!($G(^DIC(19,OPTION,26))'="") Q 0
+ I $$CHECK^ZVCMENU(OPTION)'=OPTION Q 0
+ I +$$ACCESS^XQCHK(DUZ,OPTION)'>0 Q 0
+ Q $$REACHABLE^ZVCPAT(OPTION)
+ ;
+FORMAL(NAME) ; XQMM accepts semicolon-separated scripts, so only one name is valid here.
+ Q (NAME?3.30ANP)&(NAME'?.E1C.E)&(NAME'[";")&(NAME'[U)
+ ;
+RANDOM()
+ N BYTES,DIGITS,I,BYTE,RESULT
+ S BYTES=$SYSTEM.Encryption.GenCryptRand(16)
+ I $L(BYTES)'=16 Q ""
+ S DIGITS="0123456789abcdef",RESULT=""
+ F I=1:1:16 S BYTE=$A(BYTES,I),RESULT=RESULT_$E(DIGITS,(BYTE\16)+1)_$E(DIGITS,(BYTE#16)+1)
+ Q RESULT
+ ;
+ISTICKET(TICKET)
+ Q ($L(TICKET)=32)&($TR(TICKET,"0123456789abcdef")="")
+ ;
+KEY(TICKET) ; Store only a hash of the one-use request code.
+ Q "ZVC TERM "_$SYSTEM.Encryption.Base64Encode($SYSTEM.Encryption.SHAHash(256,TICKET),1)
+ ;
+SECONDS()
+ N NOW
+ S NOW=$H
+ Q ($P(NOW,",")*86400)+$P(NOW,",",2)
+ ;
+STATUS(RESULT)
+ W !,"VistA desktop request status: ",RESULT,!
+ Q

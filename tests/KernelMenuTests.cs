@@ -72,6 +72,8 @@ internal static class KernelMenuTests
             OpensOnlyMappedReportAndComposeOptions,
             OpensPatientInquiryFromVerifiedJump,
             RejectsUnavailableOrChangedPatientInquiry,
+            OffersOnlyExplicitlySelectedTerminalOptions,
+            RevalidatesExactTerminalJumpBeforeHandoff,
             ReadsAllPagesInEdgeOrder,
             RejectsMalformedResponse
         };
@@ -812,6 +814,131 @@ internal static class KernelMenuTests
                 !string.IsNullOrWhiteSpace(rejected.Status),
                 "A denied, restricted, renamed, or moved inquiry started from a stale jump.");
         }
+    }
+
+    private static void OffersOnlyExplicitlySelectedTerminalOptions()
+    {
+        const string menu =
+            "MENU|1|OK|Kernel options|\r\n" +
+            "ITEM|1|A|TM|Time|LEGACY|XUTIME|\r\n" +
+            "ITEM|2|A|UH|User Help|LEGACY|XUUSERHELP|\r\n" +
+            "ITEM|3|A|KH|Kernel New Features Help|LEGACY|XUVERSIONEW-HELP|\r\n" +
+            "ITEM|4|A|DDF|List File Attributes|LEGACY|DILIST|\r\n" +
+            "ITEM|5|A|TR|Time Report|LEGACY|TEST TIME REPORT|\r\n" +
+            "ITEM|6|C|SC|ScreenMan editor|LEGACY|TEST SCREENMAN|\r\n" +
+            "ITEM|7|E|ED|Edit option|LEGACY|TEST EDIT|\r\n" +
+            "ITEM|8|I|INQ|Inquiry|LEGACY|TEST INQUIRY|\r\n" +
+            "ITEM|9|P|PRT|Print option|LEGACY|TEST PRINT|\r\n" +
+            "ITEM|10|R|RUN|Run routine|LEGACY|TEST ROUTINE|\r\n" +
+            "ITEM|11|X|EXT|Extended action|LEGACY|TEST EXTENDED|\r\n" +
+            "ITEM|12|R|PGM|Programmer mode|LEGACY|XUPROGMODE|\r\n" +
+            "ITEM|13|R|UCI|Switch UCI|LEGACY|XU SWITCH UCI|\r\n" +
+            "ITEM|14|R|ID|Switch Identities|LEGACY|XUTESTUSER|\r\n" +
+            "ITEM|20|M|SM|Submenu|OPEN|TEST SUBMENU|\r\n" +
+            "ITEM|21|A|HALT|Halt|LEGACY|XUHALT|\r\n" +
+            "ITEM|22|R|RML|Read/Manage Messages|LEGACY|XMREAD|\r\n" +
+            "ITEM|23|R|NML|New Messages and Responses|LEGACY|XMNEW|\r\n" +
+            "ITEM|24|A|LOCK|Unavailable User Help|UNAVAILABLE|XUUSERHELP|OUT_OF_ORDER\r\n" +
+            "ITEM|25|B|RPC|Broker context|LEGACY|TEST BROKER|\r\n" +
+            "ITEM|26|S|SRV|Server process|LEGACY|TEST SERVER|\r\n" +
+            "ITEM|27|O|PROT|Protocol|LEGACY|TEST PROTOCOL|\r\n";
+        const string submenu = "MENU|1|OK|Submenu|\r\n";
+        Func<VistaMenuGroup, string, int, string> read = (group, path, offset) =>
+            group == VistaMenuGroup.Primary && path.Length == 0 ? menu :
+            group == VistaMenuGroup.Primary && path == "20" ? submenu : Denied;
+
+        var disabled = new VistaMenuNavigation(read);
+        disabled.OpenGroup(VistaMenuGroup.Primary);
+        var unavailable = disabled.Submit("DDF");
+        Require(unavailable.TerminalOption == null && unavailable.Status == "List File Attributes is currently unavailable.",
+            "Terminal fallback was enabled without opting in.");
+
+        var navigation = new VistaMenuNavigation(read, () => "MAIL|1|OK|IN|2|1", allowKernelTerminal: true);
+        var root = navigation.OpenGroup(VistaMenuGroup.Primary);
+        Require(root.TerminalOption == null && navigation.Submit("?").TerminalOption == null,
+            "Displaying a menu or help requested a terminal workflow.");
+        Require(navigation.Submit("No such option").TerminalOption == null,
+            "An unknown prompt was passed through to the terminal.");
+
+        foreach (var audited in new[]
+        {
+            new { Command = "TM", Name = "XUTIME", Label = "Time" },
+            new { Command = "UH", Name = "XUUSERHELP", Label = "User Help" },
+            new { Command = "KH", Name = "XUVERSIONEW-HELP", Label = "Kernel New Features Help" },
+            new { Command = "DDF", Name = "DILIST", Label = "List File Attributes" }
+        })
+        {
+            var option = navigation.Submit(audited.Command).TerminalOption;
+            Require(option != null && option.OptionName == audited.Name && option.Text == audited.Label &&
+                option.Group == VistaMenuGroup.Primary && option.ParentPath == "",
+                "Selecting an audited option lost the exact option or its parent.");
+        }
+
+        var matches = navigation.Submit("Tim");
+        Require(matches.ShowsMatches && matches.TerminalOption == null,
+            "An ambiguous prompt chose a terminal workflow without resolving the match.");
+        var clicked = navigation.Select(matches.Choices.Single(choice => choice.OptionName == "XUTIME"));
+        Require(clicked.TerminalOption?.OptionName == "XUTIME",
+            "Selecting an audited terminal workflow card did not carry its exact formal name.");
+        foreach (string prompt in new[] { "TR", "SC", "ED", "INQ", "PRT", "RUN", "EXT", "PGM", "UCI", "ID", "LOCK", "RPC", "SRV", "PROT" })
+        {
+            var unsupported = navigation.Submit(prompt);
+            Require(unsupported.TerminalOption == null && !string.IsNullOrWhiteSpace(unsupported.Status),
+                "An unreviewed, restricted, or noninteractive option requested terminal execution.");
+        }
+
+        var native = navigation.Submit("RML");
+        Require(native.WorkflowOption == "XMREAD" && native.TerminalOption == null,
+            "A native workflow was redirected to the terminal.");
+        var counts = navigation.Submit("NML");
+        Require(counts.Status == "IN basket has 2 messages, including 1 new." && counts.TerminalOption == null,
+            "The MailMan summary was redirected to the terminal.");
+        var close = navigation.Submit("HALT");
+        Require(close.EndsSession && close.TerminalOption == null, "Halt was redirected to the terminal.");
+        var child = navigation.Submit("SM");
+        Require(child.Title == "Submenu" && child.TerminalOption == null,
+            "Opening a submenu requested terminal execution.");
+    }
+
+    private static void RevalidatesExactTerminalJumpBeforeHandoff()
+    {
+        const string primary =
+            "MENU|1|OK|Primary Help|\r\nITEM|8|A|HP|Help|LEGACY|XUVERSIONEW-HELP|\r\n";
+        const string secondary =
+            "MENU|1|OK|Secondary Help|\r\nITEM|9|A|HS|Help|LEGACY|XUUSERHELP|\r\n";
+        const string results =
+            "JUMP|1|OK|\r\n" +
+            "ITEM|P|1|8|A|HP|Help|XUVERSIONEW-HELP|Engineering Main Menu|Primary Help\r\n" +
+            "ITEM|S|2|9|A|HS|Help|XUUSERHELP|Secondary Options|Secondary Help";
+        bool changed = false;
+        var requests = new List<string>();
+        var navigation = new VistaMenuNavigation((group, path, offset) =>
+        {
+            requests.Add(group + ":" + path);
+            if (path.Length == 0)
+                return PrimaryMenu;
+            if (group == VistaMenuGroup.Primary && path == "1")
+                return primary;
+            if (group == VistaMenuGroup.Secondary && path == "2")
+                return changed ? Denied : secondary;
+            return Denied;
+        }, search: (query, offset) => results, allowKernelTerminal: true);
+        navigation.OpenGroup(VistaMenuGroup.Primary);
+        var matches = navigation.Submit("^Help");
+        Require(matches.ShowsMatches && matches.Choices.Count == 2 && matches.TerminalOption == null,
+            "Duplicate labels selected a terminal workflow before the user chose its path.");
+        var selected = navigation.Select(matches.Choices.Single(choice => choice.Group == VistaMenuGroup.Secondary));
+        Require(selected.TerminalOption?.OptionName == "XUUSERHELP" &&
+            selected.TerminalOption.Text == "Help" && selected.TerminalOption.ParentPath == "2",
+            "The terminal fallback did not preserve the selected option's identity and revalidated path.");
+        Require(requests.SequenceEqual(new[] { "Primary:", "Secondary:2" }),
+            "The terminal fallback did not revalidate the exact selected branch.");
+
+        var stale = navigation.Submit("^Help").Choices.Single(choice => choice.Group == VistaMenuGroup.Secondary);
+        changed = true;
+        var denied = navigation.Select(stale);
+        Require(denied.TerminalOption == null && !string.IsNullOrWhiteSpace(denied.Status),
+            "A denied route started a terminal workflow from stale search results.");
     }
 
     private static void ReadsAllPagesInEdgeOrder()

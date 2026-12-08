@@ -12,6 +12,7 @@ namespace VistaStartup
     internal sealed class VistaBrokerMenuSession : IDisposable
     {
         private const string BrokerDll = "Bapi32.dll";
+        private const string TerminalRequestProcedure = "ZVC TERMINAL REQUEST";
         private const string ContextName = "ZVC VISTA WORKSPACE";
         private const string ReadMenuProcedure = "ZVC MENU READ";
         private const string SearchMenuProcedure = "ZVC MENU JUMP";
@@ -62,7 +63,8 @@ namespace VistaStartup
         internal VistaBrokerMenuSession(string address, int port, int signInTimeout, bool signInOnly)
         {
             navigation = new VistaMenuNavigation(ReadMenu, () => CallProcedure(ReadInboxProcedure),
-                (query, offset) => CallProcedure(SearchMenuProcedure, query, offset.ToString(CultureInfo.InvariantCulture)));
+                (query, offset) => CallProcedure(SearchMenuProcedure, query, offset.ToString(CultureInfo.InvariantCulture)),
+                allowKernelTerminal: KernelTerminalSession.Available(address, port));
             brokerThread = new Thread(() => Run(address, port, signInTimeout, signInOnly)) { IsBackground = true };
             brokerThread.SetApartmentState(ApartmentState.STA);
             brokerThread.Start();
@@ -104,6 +106,9 @@ namespace VistaStartup
         private Task<string> OpenReport(string procedure, string input) =>
             Request(() => MailManReader.ReadOptionReport(
                 CallProcedure(procedure, Convert.ToBase64String(Encoding.UTF8.GetBytes(input)))));
+
+        internal Task<string> RequestTerminal(string optionName) =>
+            Request(() => KernelTerminalLaunch.ReadTicket(CallProcedure(TerminalRequestProcedure, optionName)));
 
         internal Task<PatientSearchResult> SearchPatients(string query, string option) =>
             Request(() => PatientInquiry.ReadSearch(
