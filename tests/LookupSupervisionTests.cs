@@ -25,6 +25,9 @@ namespace TouPatientPilot
                 CheckCase("found", "One exact match.", "91");
                 CheckCase("immediate-result", "One exact match.", "91");
                 CheckCase("absent", "No exact match.", "");
+                CheckCase("sign-in-incomplete", "Sign-in was not completed.", "");
+                CheckCase("context-not-opened", "VistA could not open the CPRS lookup context.", "");
+                CheckCase("unexpected-rpc-response", "The Broker returned an unexpected response.", "");
                 CheckCase("malformed", "The Broker returned an unexpected response.", "");
                 CheckCase("crash", "The lookup worker did not complete.", "");
                 CheckCase("empty", "The lookup worker did not complete.", "");
@@ -74,6 +77,14 @@ namespace TouPatientPilot
                 Console.WriteLine("RESULT|Found|91");
             if (scenario == "absent")
                 Console.WriteLine("RESULT|NoMatch|");
+            if (scenario == "sign-in-incomplete")
+                Console.WriteLine("RESULT|NotConnected|");
+            if (scenario == "context-not-opened" || scenario == "unexpected-rpc-response")
+            {
+                Console.WriteLine("CONNECTED");
+                Console.WriteLine(scenario == "context-not-opened"
+                    ? "RESULT|ContextNotOpened|" : "RESULT|UnexpectedResponse|");
+            }
             if (scenario == "malformed")
                 Console.WriteLine("RESULT|Found|not-an-id");
             return 0;

@@ -214,8 +214,8 @@ namespace TouPatientPilot
                 case LookupState.MultipleMatches:
                     statusLabel.Text = "More than one exact match. No patient selected.";
                     break;
-                case LookupState.ContextDenied:
-                    statusLabel.Text = "VistA denied access to the CPRS context.";
+                case LookupState.ContextNotOpened:
+                    statusLabel.Text = "VistA could not open the CPRS lookup context.";
                     break;
                 case LookupState.NotConnected:
                     statusLabel.Text = "Sign-in was not completed.";

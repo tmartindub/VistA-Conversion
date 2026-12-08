@@ -75,15 +75,17 @@ namespace TouPatientPilot
             var missing = VistaBroker.Parse("92^PILOT,SAMPLE JR^^^^PILOT,SAMPLE JR", target);
             var duplicate = VistaBroker.Parse("91^PILOT,SAMPLE^^^^PILOT,SAMPLE\n94^PILOT,SAMPLE^^^^PILOT,SAMPLE", target);
             var empty = VistaBroker.Parse("", target);
+            var whitespace = VistaBroker.Parse(" \t\r\n", target);
             var invalid = VistaBroker.Parse("text that is not a patient row", target);
             var staleName = VistaBroker.Parse("91^PILOT,SAMPLE^^^^PILOT,DIFFERENT", target);
             bool passed = result.State == LookupState.Found && result.PatientId == "91"
                 && missing.State == LookupState.NoMatch && empty.State == LookupState.UnexpectedResponse
+                && whitespace.State == LookupState.UnexpectedResponse
                 && duplicate.State == LookupState.MultipleMatches
                 && invalid.State == LookupState.UnexpectedResponse
                 && staleName.State == LookupState.UnexpectedResponse;
             File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "parser-test.log"),
-                passed ? "PASS: exact, no match, duplicate, empty, malformed, and inconsistent name." : "FAIL");
+                passed ? "PASS: exact, no match, duplicate, empty, whitespace, malformed, and inconsistent name." : "FAIL");
             return passed ? 0 : 1;
         }
     }

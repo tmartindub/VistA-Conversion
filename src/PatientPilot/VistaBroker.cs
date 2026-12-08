@@ -5,7 +5,7 @@ using System.Text;
 
 namespace TouPatientPilot
 {
-    internal enum LookupState { Found, NoMatch, MultipleMatches, NotConnected, ContextDenied, UnexpectedResponse, WorkerFailed, DeadlineExceeded, Cancelled, Busy }
+    internal enum LookupState { Found, NoMatch, MultipleMatches, NotConnected, ContextNotOpened, UnexpectedResponse, WorkerFailed, DeadlineExceeded, Cancelled, Busy }
 
     internal sealed class LookupResult
     {
@@ -55,7 +55,7 @@ namespace TouPatientPilot
                     return new LookupResult(LookupState.NotConnected);
                 connected();
                 if (!RpcbCreateContext(broker, "OR CPRS GUI CHART"))
-                    return new LookupResult(LookupState.ContextDenied);
+                    return new LookupResult(LookupState.ContextNotOpened);
 
                 RpcbPropSet(broker, "RemoteProcedure", "ORWPT LIST ALL");
                 // The compound cursor includes the requested name in the forward page.
