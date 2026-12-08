@@ -6,7 +6,7 @@ The project replaces selected VistA user interfaces through the existing RPC Bro
 
 ## Current baseline
 
-Earlier live date conversion and exact synthetic-patient lookup succeeded in the original pilot. The development copy now builds successfully as x86 Release with zero warnings and errors. The parser checks and ten offline supervision scenarios passed on December 7, 2026. The updated worker architecture has not been tested against a live Broker.
+Earlier live date conversion and exact synthetic-patient lookup succeeded in the original pilot. The development copy now builds successfully as x86 Release with zero warnings and errors. Six parser checks and twelve offline supervision scenarios passed on December 7, 2026. A supervised live lookup through the updated worker returned the expected synthetic patient and ID. The form stayed responsive through sign-in and showed the result after the worker exited. No established Broker connection remained for the test processes.
 
 The form runs each native Broker operation in a separate x86 process. A designer-managed timer polls progress while the form remains responsive. Cancel, form close, a 90-second total deadline, and an 18-second deadline after successful sign-in stop only the owned worker. The two deadlines are editable as LookupTimeoutMilliseconds and ConnectedTimeoutMilliseconds in the form Properties panel; the polling interval is editable on lookupTimer. A result is displayed only after the worker exits and its output completes. Process-wide guards prevent duplicate application windows and concurrent Broker operations. The worker also has its own total deadline if its parent exits unexpectedly. No operation or authentication is retried automatically.
 
@@ -37,8 +37,8 @@ Git tracks source and project structure. Both public and private GitHub reposito
 
 Run the built pilot with --self-test to execute only its parser checks. Empty or whitespace-only responses are treated as unexpected responses, not evidence of an absent patient.
 
-Build tests/LookupSupervisionTests.csproj as x86 Release and run its executable for offline form supervision checks. Its output deliberately excludes Bapi32.dll. It checks successful and absent results, malformed output, worker failure, an empty worker response, total and post-sign-in deadlines, a result followed by a stalled worker, Cancel, close, UI message processing while busy, and rejection of repeated starts. Test evidence stays local and is excluded from Git.
+Build tests/LookupSupervisionTests.csproj as x86 Release and run its executable for offline form supervision checks. Its output deliberately excludes Bapi32.dll. It checks successful and absent results, malformed output, worker failure, an empty worker response, total and post-sign-in deadlines, the worker watchdog exit, a result sent immediately before worker exit, a result followed by a stalled worker, Cancel, close, UI message processing while busy, and rejection of repeated starts. Test evidence stays local and is excluded from Git.
 
 Ordinary pilot startup opens the form without starting a lookup. The former --lookup auto-start switch has been removed; unknown arguments exit without connecting. The internal --broker-worker mode performs only the fixed synthetic lookup and is supervised by the form during ordinary use.
 
-A supervised live sign-in, native sign-in cancellation, actual authorization denials, and legacy-screen parity still need validation. Native DLL errors currently share the worker-failure or unexpected-response states; they are not yet classified as individual server errors. No live lookup was run while implementing or testing this hardening.
+The operator confirmed that the pilot result matched the legacy Patient Inquiry screen. Native sign-in cancellation and an actual context denial still need live validation. Native DLL errors currently share the worker-failure or unexpected-response states.

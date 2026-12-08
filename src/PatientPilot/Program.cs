@@ -49,7 +49,7 @@ namespace TouPatientPilot
                 }
                 // This deadline also bounds an orphaned worker if its UI process exits unexpectedly.
                 using (var watchdog = new System.Threading.Timer(
-                    state => Environment.Exit(124), null, timeout, Timeout.Infinite))
+                    state => Environment.Exit(PatientLookupForm.WorkerDeadlineExitCode), null, timeout, Timeout.Infinite))
                 {
                     try
                     {

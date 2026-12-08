@@ -11,6 +11,8 @@ namespace TouPatientPilot
 {
     public partial class PatientLookupForm : Form
     {
+        internal const int WorkerDeadlineExitCode = 124;
+
         private Process lookupWorker;
         private ConcurrentQueue<string> workerOutput;
         private TaskCompletionSource<bool> outputEnded;
@@ -119,6 +121,8 @@ namespace TouPatientPilot
         {
             if (lookupWorker == null)
                 return;
+            // Snapshot completion first. EOF guarantees the last line has been queued.
+            bool workerCompleted = outputEnded.Task.IsCompleted && lookupWorker.HasExited;
             string message;
             while (workerOutput.TryDequeue(out message))
             {
@@ -146,10 +150,13 @@ namespace TouPatientPilot
                 pendingResult = new LookupResult(state, fields[2]);
             }
 
-            if (lookupWorker.HasExited && outputEnded.Task.IsCompleted)
+            if (workerCompleted)
             {
-                var result = stoppedResult ?? (lookupWorker.ExitCode == 0
-                    ? pendingResult : null) ?? new LookupResult(LookupState.WorkerFailed);
+                int exitCode = lookupWorker.ExitCode;
+                var result = stoppedResult ?? (exitCode == 0 ? pendingResult : null);
+                if (result == null)
+                    result = new LookupResult(exitCode == WorkerDeadlineExitCode
+                        ? LookupState.DeadlineExceeded : LookupState.WorkerFailed);
                 FinishLookup(result);
                 return;
             }

@@ -23,11 +23,13 @@ namespace TouPatientPilot
             try
             {
                 CheckCase("found", "One exact match.", "91");
+                CheckCase("immediate-result", "One exact match.", "91");
                 CheckCase("absent", "No exact match.", "");
                 CheckCase("malformed", "The Broker returned an unexpected response.", "");
                 CheckCase("crash", "The lookup worker did not complete.", "");
                 CheckCase("empty", "The lookup worker did not complete.", "");
                 CheckCase("stall", "The lookup timed out. The test worker was stopped.", "");
+                CheckCase("watchdog-exit", "The lookup timed out. The test worker was stopped.", "");
                 CheckCase("connected-stall", "The lookup timed out. The test worker was stopped.", "");
                 CheckCase("result-stall", "The lookup timed out. The test worker was stopped.", "");
                 CheckCase("cancel", "Lookup cancelled.", "");
@@ -52,6 +54,14 @@ namespace TouPatientPilot
                 return 7;
             if (scenario == "empty")
                 return 0;
+            if (scenario == "immediate-result")
+            {
+                Console.WriteLine("CONNECTED");
+                Console.WriteLine("RESULT|Found|91");
+                return 0;
+            }
+            if (scenario == "watchdog-exit")
+                return 124;
             if (scenario == "connected-stall")
                 Console.WriteLine("CONNECTED");
             if (scenario == "result-stall")
