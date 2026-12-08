@@ -14,19 +14,19 @@ namespace VistaStartup
 
     internal sealed class KernelTerminalLaunch
     {
-        private const string HelperCommand = "^VistA Desktop Handoff\r";
+        private const string HelperCommand = "VistA Desktop Handoff\r";
         private const string CodePrompt = "VistA desktop request code:";
         private const string Accepted = "VistA desktop request status: ACCEPTED";
         private const string ResultPrefix = "VistA desktop request status:";
 
         private static readonly Regex MenuPrompt = new Regex(
-            @"(?:^|[\r\n])\s*Select [^\r\n:]{1,160} Option:\s*$",
+            @"\bSelect [^\r\n:]{1,160} Option:\s*$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex SignInPrompt = new Regex(
             @"(?:ACCESS CODE|VERIFY CODE|Select (?:Division|Terminal Type)(?: Name)?):\s*$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex OptionInputPrompt = new Regex(
-            @"(?:[\r\n][^\r\n:]{1,150}:\s*$|(?:press|hit|type) (?:enter|return)\b|continue\?\s*$)",
+            @"(?:(?:start with what file|go to what file|device):\s*$|[\r\n][^\r\n:]{1,150}:\s*$|(?:press|hit|type) (?:enter|return)\b|continue\?\s*$)",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         private enum Phase { SignIn, Handoff, Redeem, Option, Logout, Closed }
@@ -206,6 +206,15 @@ namespace VistaStartup
                         window.SetTerminalStatus("Kernel returned to its menu. The program output is available above.");
                         if (!terminal.Send("^\r"))
                             Finish("The Kernel option has returned.");
+                        else
+                            requestTimeout = new System.Threading.Timer(_ =>
+                            {
+                                lock (gate)
+                                {
+                                    if (phase == Phase.Logout)
+                                        Finish("The native option returned and the terminal was closed.");
+                                }
+                            }, null, 5000, Timeout.Infinite);
                     }
                     else if (OptionInputPrompt.IsMatch(screen))
                         acceptInput = true;
