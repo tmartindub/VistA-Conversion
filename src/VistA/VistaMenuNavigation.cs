@@ -17,7 +17,6 @@ namespace VistaStartup
         internal bool ShowsMatches { get; }
         internal bool EndsSession { get; }
         internal string WorkflowOption { get; }
-        internal VistaMenuChoice TerminalOption { get; }
         internal bool HasPreviousMatches { get; }
         internal bool HasMoreMatches { get; }
         internal IReadOnlyList<string> Breadcrumbs { get; }
@@ -25,8 +24,7 @@ namespace VistaStartup
 
         internal VistaMenuPage(VistaMenuGroup group, string title, string status,
             IReadOnlyList<string> breadcrumbs, IReadOnlyList<VistaMenuChoice> choices, bool showsMatches, bool endsSession,
-            bool hasPreviousMatches = false, bool hasMoreMatches = false, string workflowOption = null,
-            VistaMenuChoice terminalOption = null)
+            bool hasPreviousMatches = false, bool hasMoreMatches = false, string workflowOption = null)
         {
             Group = group;
             Title = title;
@@ -36,7 +34,6 @@ namespace VistaStartup
             ShowsMatches = showsMatches;
             EndsSession = endsSession;
             WorkflowOption = workflowOption;
-            TerminalOption = terminalOption;
             HasPreviousMatches = hasPreviousMatches;
             HasMoreMatches = hasMoreMatches;
         }
@@ -86,7 +83,6 @@ namespace VistaStartup
         private readonly Func<VistaMenuGroup, string, int, string> read;
         private readonly Func<string> readInbox;
         private readonly Func<string, int, string> search;
-        private readonly bool allowKernelTerminal;
         private readonly Stack<int> previousJumpOffsets = new Stack<int>();
         private VistaMenuChoice[] shownChoices;
         private MenuBranch current;
@@ -105,12 +101,11 @@ namespace VistaStartup
         }
 
         internal VistaMenuNavigation(Func<VistaMenuGroup, string, int, string> read, Func<string> readInbox = null,
-            Func<string, int, string> search = null, bool allowKernelTerminal = false)
+            Func<string, int, string> search = null)
         {
             this.read = read;
             this.readInbox = readInbox;
             this.search = search;
-            this.allowKernelTerminal = allowKernelTerminal;
         }
 
         internal VistaMenuPage OpenGroup(VistaMenuGroup group)
@@ -233,7 +228,7 @@ namespace VistaStartup
                 }
                 if (choice.OptionName == "XMNEW" && readInbox != null)
                     return Page(InboxStatus(readInbox()), shownChoices, showsMatches);
-                if (allowKernelTerminal && choice.OptionType == 'A')
+                if (choice.OptionType == 'A')
                 {
                     switch (choice.OptionName)
                     {
@@ -241,7 +236,7 @@ namespace VistaStartup
                         case "XUUSERHELP":
                         case "XUVERSIONEW-HELP":
                         case "DILIST":
-                            return Page("", shownChoices, showsMatches, terminalOption: choice);
+                            return Page("", shownChoices, showsMatches, workflowOption: choice.OptionName);
                     }
                 }
                 return Page(choice.Text + " is currently unavailable.", shownChoices, showsMatches);
@@ -440,14 +435,14 @@ namespace VistaStartup
         }
 
         private VistaMenuPage Page(string status, VistaMenuChoice[] choices = null, bool matching = false,
-            bool endsSession = false, string workflowOption = null, VistaMenuChoice terminalOption = null)
+            bool endsSession = false, string workflowOption = null)
         {
             shownChoices = choices ?? current.Choices;
             showsMatches = matching;
             if (!matching)
                 ClearJumpSearch();
             return new VistaMenuPage(current.Group, current.Title, status, current.Breadcrumbs, shownChoices, matching,
-                endsSession, previousJumpOffsets.Count != 0, nextJumpOffset != 0, workflowOption, terminalOption);
+                endsSession, previousJumpOffsets.Count != 0, nextJumpOffset != 0, workflowOption);
         }
 
         private MenuBranch TryReadBranch(VistaMenuGroup group, string path, string[] ancestors)

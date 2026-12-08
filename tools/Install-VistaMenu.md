@@ -7,7 +7,7 @@ Use the installed Caché and FileMan tooling as a server administrator on the au
 3. Using Menu Management, create OPTION (#19) entry `ZVC VISTA WORKSPACE` of type Broker (Client/Server). Add `ZVC MENU READ` to its RPC multiple. The MailMan summary below uses the same context. Leave entry and exit actions empty. Follow normal MenuMan authorization and place this application context in Secondary Menu Options for only the explicitly approved test accounts. This type B option is hidden from normal terminal menu listing. It grants the app's registered RPCs. Terminal menu and key assignments are managed independently. Do not attach the option to a shared menu tree or the existing CPRS context.
 4. Confirm the context and list call under the approved ordinary operator identities through the standard Broker sign-in. Compare the primary title, actual direct children, ordering, synonyms, and enabled or unavailable states against the same identities' authorized terminal menus. Check an unassigned identity cannot open the context. Do not grant keys or broader context just to make a test pass.
 
-The RPC uses the authenticated Broker DUZ and accepts no user number. Section P starts at NEW PERSON primary menu, section S at the user's secondary entries, and section C at XUCOMMAND. Nonempty paths contain only menu edge IDs relative to their own root. Invalid or unavailable path steps are denied. The B and S option types remain hidden in the normal list. Executable options keep their Kernel entries. Halt closes the desktop session. New Messages and Responses shows the MailMan IN basket summary. The Kernel terminal pilot below covers four audited actions. Other unmapped and device-specific options remain unavailable in the desktop.
+The RPC uses the authenticated Broker DUZ and accepts no user number. Section P starts at NEW PERSON primary menu, section S at the user's secondary entries, and section C at XUCOMMAND. Nonempty paths contain only menu edge IDs relative to their own root. Invalid or unavailable path steps are denied. The B and S option types remain hidden in the normal list. Executable options keep their Kernel entries. Halt closes the desktop session. New Messages and Responses shows the MailMan IN basket summary. List File Attributes and Kernel Time and Help use the existing Broker sign-in. Other unmapped and device-specific options remain unavailable in the desktop.
 
 The response is a CRLF-delimited ASCII string. Header is `MENU|1|status|title|nextOffset`. A row is `ITEM|edge|type|synonym|label|state|formalOptionName|reason`. States are OPEN, LEGACY or UNAVAILABLE. Reasons include OUT_OF_ORDER, TIME_RESTRICTED, DEVICE_RESTRICTED, CYCLIC_MENU and DEPTH_LIMIT. Hidden lock failures have no rows. Failure headers use NO_PRIMARY, NO_ACCESS, INVALID_PATH, TOO_LARGE or ERROR with empty title and continuation. OK can have zero rows. An empty nextOffset means complete. Path components are positive signed 32-bit edge IDs. The complete comma-delimited path has a 900-byte limit. Pages have at most 64 rows and 8192 bytes. Repeat the request with the returned offset to continue. A menu with an edge outside the wire range or more than 4096 edges is explicitly rejected. Unsupported characters in display text are replaced with spaces for the ANSI Broker DLL.
 
@@ -129,30 +129,40 @@ Test the reports against pre-existing authorized dummy records. For MailMan send
 
 For rollback, remove these five associations and their RPC records, restore the previous Patient Inquiry routine and the two previous literal lengths from the pre-change TOU ZIP, and remove the newly introduced routines after confirming there are no dependents. Keep any MailMan messages and send receipts created through normal use.
 
-## Add the TOU Kernel terminal pilot
+## Add native List File Attributes and Kernel Time and Help
 
-This pilot runs four audited type A actions through the installed Kernel menu. It is scoped to the local `CACHEDEV` instance and the `TOU` namespace. Preserve the pre-change project ZIP and the scoped TOU export. Record the routine, FileMan records, RPC association, and both secondary-menu assignments so they can be restored independently.
+These workflows use the existing `ZVC VISTA WORKSPACE` Broker session in TOU. The original sign-in covers both views. The server derives the user from the authenticated Broker session and checks the current Kernel option and menu path on every request.
 
-1. Import and compile `src/server/ZVCTERM.mac` in `TOU` alongside the installed ZVCMENU and ZVCPAT routines. Confirm the project routine and new FileMan names are free before adding them. The fixed desktop client runs `LOGIN^ZVCTERM` in Caché user mode. That entry calls the normal `^ZU` Kernel sign-in and halts when it returns.
-2. Register REMOTE PROCEDURE (#8994) `ZVC TERMINAL REQUEST`, tag `REQUEST`, routine `ZVCTERM`. Set it to restricted, active, single value, version 1. Leave word wrap and application proxy off. Its only input is required literal `NAME`, maximum length 80, sequence 1. Pass the exact formal option name. Associate this RPC only with `ZVC VISTA WORKSPACE`.
-3. Create OPTION (#19) `ZVC TERMINAL HANDOFF`, menu text `VistA Desktop Handoff`, type `A` (Action), with entry action `D DISPATCH^ZVCTERM`. Leave the exit action blank. Add this helper only to the secondary menus of the two approved test accounts that already have the workspace context. Keep both users’ primary menus, existing secondary assignments, and keys in place.
-4. Build the x86 Release client. Its release folder includes the WebView2 SDK 1.0.4370.26 assemblies, x86 `WebView2Loader.dll`, and all eight files from `src/VistA/Terminal`, including the xterm.js 6.0.0 and fit addon 0.11.0 MIT notices. The desktop uses the installed WebView2 runtime and Windows ConPTY. It loads the renderer from its local `Terminal` folder and has no runtime installer or download step.
+1. Preserve the verified project ZIP and the scoped TOU export. Record the two RPC registrations and their workspace associations, plus the status of the retired RPC and helper if they exist.
+2. Import and compile `src/server/ZVCFDICT.mac` and `src/server/ZVCKHELP.mac` in TOU alongside `ZVCMENU` and `ZVCPAT`. Register the following REMOTE PROCEDURE (#8994) records as restricted, active, single value, and version 1. Leave word wrap and application proxy off. Add both RPCs to `ZVC VISTA WORKSPACE`. Use literal inputs in the order shown.
 
-| Formal option | Audited ENTRY ACTION |
-| --- | --- |
-| `XUTIME` | `W !!,$$HTE^XLFDT($H,"P")` |
-| `XUUSERHELP` | `S XQH="XQ-USERHELP" D EN^XQH` |
-| `XUVERSIONEW-HELP` | `S XQH="XUDOC NEW FEATURES*" D EN^XQH` |
-| `DILIST` | `D ^DID` |
+| RPC | Entry point | Literal inputs in order |
+| --- | --- | --- |
+| `ZVC FILE DICTIONARY` | `QUERY^ZVCFDICT` | `MODE` (6, required), `VALUE` (428, optional), `AFTER` (16, optional) |
+| `ZVC KERNEL READ` | `READ^ZVCKHELP` | `OPTION` (30, required), `FRAME` (10, optional) |
 
-The RPC checks the signed-in Broker user, the exact option definition, and the user’s current Kernel route. The terminal uses a separate normal Kernel sign-in with the same VistA account. The helper reads the one-use request code with echo disabled and rechecks the current terminal identity and option access. It queues the selected action followed by the installed `XUHALT` in `XQMM("J")`, so MenuMan executes the option and ends the terminal session through its normal controls. The desktop does not log terminal sign-in keystrokes or access and verify prompts.
+3. For an upgrade from the terminal pilot, set `ZVC TERMINAL REQUEST` to inactive in REMOTE PROCEDURE (#8994), field #.06. Set the OUT OF ORDER MESSAGE (#2) on `ZVC TERMINAL HANDOFF` in OPTION (#19) to retire the helper. These steps apply only if the old records exist.
+4. Build the x86 Release client from `src/VistA/VistA.csproj` with both RPCs registered. Use the deployed desktop workspace to verify the views.
 
-### Verify the pilot
+### List File Attributes
 
-As each approved operator, compare the desktop primary menu with that account’s Kernel primary menu. Open a reachable option from the table, enter credentials only in the native Kernel sign-in prompts, and compare the output and any prompts with the ordinary terminal. Verify that MenuMan logs out after the option returns, then use Return to menu in the same VistA window and confirm that the desktop option box regains focus. For List File Attributes, verify keyboard entry at a prompt such as START WITH What File: DEVICE//. Enter 19, verify the next file prompt, and cancel before device selection or report output. Check a denied or unassigned account and confirm that the pilot does not run an action for that session. Enter a different account at the terminal sign-in during a supervised test only and verify that it cannot redeem the original account’s request. Keep credentials and request codes out of verification output.
+`DILIST` browses accessible top-level FileMan definitions. Search for a file by number or name prefix, select it, and view its top-level field labels, types, and help prompts. The server applies FileMan read access to each file. The released scope covers dictionary metadata. Record values, subfile exploration, report formats, printing, and TaskMan queuing are outside this view.
 
-### Roll back the pilot
+- In `FILES` mode, send a blank `VALUE` to browse or send a UTF-8 Base64 search term. In `FIELDS` mode, send the selected canonical decimal file number as `VALUE`. `AFTER` starts blank. Pass the continuation from the previous page to request more results.
+- Replies use `DICT|1|status|nextAfter`. An `OK` page contains CRLF-separated `FILE|fileNumber|name64` or `FIELD|fieldNumber|label64|type64|help64` rows. A field page begins with its `FILE` row. Text fields use UTF-8 Base64. A blank continuation ends the listing.
 
-1. Remove the `ZVC TERMINAL REQUEST` association from `ZVC VISTA WORKSPACE` to stop new requests. Leave the pilot terminal panes before rolling back. Remove only the `ZVC TERMINAL HANDOFF` secondary assignment from each of the two approved accounts.
-2. Remove the FileMan records added by this install and the project-owned `ZVCTERM` routine after checking for dependents. On an upgrade, restore the previous versions of only those records and the routine from the scoped TOU export. Expired request records are left to the installed `^XTMP` purge.
-3. Restore the pre-pilot desktop release from its project backup if needed. Verify Broker sign-in, both users’ original primary menus, the existing native workflows, and normal Kernel sign-in and logout. Preserve the workspace context, existing RPCs, Kernel routines, option definitions, and unrelated TOU configuration.
+### Kernel Time and Help
+
+`OPTION` is the exact name `XUTIME`, `XUUSERHELP`, or `XUVERSIONEW-HELP`. Leave `FRAME` blank or send `0` to open an option. Time displays the server date and time in the installed Kernel format. User Help and Kernel New Features Help display the installed static frame text and offer its related links. Echo the frame ID from a link to open it with the same `OPTION`. The server limits links to the selected Help tree and excludes frames that contain executable actions.
+
+Replies use `KHELP|1|OK|frameId|title64|body64` followed by zero or more CRLF-separated `LINK|frameId|keyword64` rows. A time reply uses frame ID `0` and has no links. Error replies use `KHELP|1|status|||`. Text fields use UTF-8 Base64. Replies are limited to 8,192 ASCII characters and 64 links per help page.
+
+### Verify the native workflows
+
+- Sign in once with an approved TOU account that has the relevant Kernel options. Open **List File Attributes**, look up OPTION by file number `19` or by name, open it, and check representative field labels, types, help text, and continuation against the installed dictionary.
+- Open **Time** and compare the displayed server date and time with TOU. Open **User Help** and **Kernel New Features Help** where the tested role has access. Check the installed headings and text, follow a related link, and confirm that Back and Return to menu restore the expected view and focus.
+- Verify a denied role or inaccessible file using an approved fixture. Confirm that invalid continuations and help frame IDs outside the selected Help tree return the bounded error cases.
+
+### Roll back the native additions
+
+Remove the `ZVC FILE DICTIONARY` and `ZVC KERNEL READ` associations from `ZVC VISTA WORKSPACE`. Restore the prior RPC records and routines from the scoped TOU export, or remove records introduced by this installation after checking for dependents. Restore the corresponding desktop build from the verified project ZIP. Keep the retired terminal RPC inactive and its helper out of order.

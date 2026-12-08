@@ -72,8 +72,8 @@ internal static class KernelMenuTests
             OpensOnlyMappedReportAndComposeOptions,
             OpensPatientInquiryFromVerifiedJump,
             RejectsUnavailableOrChangedPatientInquiry,
-            OffersOnlyExplicitlySelectedTerminalOptions,
-            RevalidatesExactTerminalJumpBeforeHandoff,
+            OpensOnlyExplicitlySelectedKernelWorkflows,
+            RevalidatesNativeWorkflowJumpBeforeOpening,
             ReadsAllPagesInEdgeOrder,
             RejectsMalformedResponse
         };
@@ -816,7 +816,7 @@ internal static class KernelMenuTests
         }
     }
 
-    private static void OffersOnlyExplicitlySelectedTerminalOptions()
+    private static void OpensOnlyExplicitlySelectedKernelWorkflows()
     {
         const string menu =
             "MENU|1|OK|Kernel options|\r\n" +
@@ -841,26 +841,21 @@ internal static class KernelMenuTests
             "ITEM|24|A|LOCK|Unavailable User Help|UNAVAILABLE|XUUSERHELP|OUT_OF_ORDER\r\n" +
             "ITEM|25|B|RPC|Broker context|LEGACY|TEST BROKER|\r\n" +
             "ITEM|26|S|SRV|Server process|LEGACY|TEST SERVER|\r\n" +
-            "ITEM|27|O|PROT|Protocol|LEGACY|TEST PROTOCOL|\r\n";
+            "ITEM|27|O|PROT|Protocol|LEGACY|TEST PROTOCOL|\r\n" +
+            "ITEM|28|A|HANDOFF|VistA Desktop Handoff|LEGACY|ZVC TERMINAL HANDOFF|\r\n" +
+            "ITEM|29|R|WRONGTYPE|Changed dictionary option type|LEGACY|DILIST|\r\n";
         const string submenu = "MENU|1|OK|Submenu|\r\n";
-        Func<VistaMenuGroup, string, int, string> read = (group, path, offset) =>
+        var navigation = new VistaMenuNavigation((group, path, offset) =>
             group == VistaMenuGroup.Primary && path.Length == 0 ? menu :
-            group == VistaMenuGroup.Primary && path == "20" ? submenu : Denied;
-
-        var disabled = new VistaMenuNavigation(read);
-        disabled.OpenGroup(VistaMenuGroup.Primary);
-        var unavailable = disabled.Submit("DDF");
-        Require(unavailable.TerminalOption == null && unavailable.Status == "List File Attributes is currently unavailable.",
-            "Terminal fallback was enabled without opting in.");
-
-        var navigation = new VistaMenuNavigation(read, () => "MAIL|1|OK|IN|2|1", allowKernelTerminal: true);
+            group == VistaMenuGroup.Primary && path == "20" ? submenu : Denied,
+            () => "MAIL|1|OK|IN|2|1");
         var root = navigation.OpenGroup(VistaMenuGroup.Primary);
-        Require(root.TerminalOption == null && navigation.Submit("?").TerminalOption == null,
-            "Displaying a menu or help requested a terminal workflow.");
-        Require(navigation.Submit("No such option").TerminalOption == null,
-            "An unknown prompt was passed through to the terminal.");
+        Require(root.WorkflowOption == null && navigation.Submit("?").WorkflowOption == null,
+            "Displaying a menu or help opened a workflow.");
+        Require(navigation.Submit("No such option").WorkflowOption == null,
+            "Unknown input opened a workflow.");
 
-        foreach (var audited in new[]
+        foreach (var workflow in new[]
         {
             new { Command = "TM", Name = "XUTIME", Label = "Time" },
             new { Command = "UH", Name = "XUUSERHELP", Label = "User Help" },
@@ -868,39 +863,44 @@ internal static class KernelMenuTests
             new { Command = "DDF", Name = "DILIST", Label = "List File Attributes" }
         })
         {
-            var option = navigation.Submit(audited.Command).TerminalOption;
-            Require(option != null && option.OptionName == audited.Name && option.Text == audited.Label &&
-                option.Group == VistaMenuGroup.Primary && option.ParentPath == "",
-                "Selecting an audited option lost the exact option or its parent.");
+            var typed = navigation.Submit(workflow.Command);
+            Require(typed.WorkflowOption == workflow.Name && typed.Title == root.Title
+                && typed.Group == VistaMenuGroup.Primary && !typed.EndsSession,
+                "Typing " + workflow.Command + " did not open its exact workflow in the current menu.");
+            var clicked = navigation.Select(typed.Choices.Single(choice => choice.Text == workflow.Label));
+            Require(clicked.WorkflowOption == workflow.Name && !clicked.EndsSession,
+                "Selecting " + workflow.Label + " did not open its exact workflow.");
         }
 
         var matches = navigation.Submit("Tim");
-        Require(matches.ShowsMatches && matches.TerminalOption == null,
-            "An ambiguous prompt chose a terminal workflow without resolving the match.");
-        var clicked = navigation.Select(matches.Choices.Single(choice => choice.OptionName == "XUTIME"));
-        Require(clicked.TerminalOption?.OptionName == "XUTIME",
-            "Selecting an audited terminal workflow card did not carry its exact formal name.");
-        foreach (string prompt in new[] { "TR", "SC", "ED", "INQ", "PRT", "RUN", "EXT", "PGM", "UCI", "ID", "LOCK", "RPC", "SRV", "PROT" })
+        Require(matches.ShowsMatches && matches.WorkflowOption == null,
+            "An ambiguous prompt opened a workflow before the user chose a match.");
+        var selected = navigation.Select(matches.Choices.Single(choice => choice.OptionName == "XUTIME"));
+        Require(selected.WorkflowOption == "XUTIME", "Selecting Time from the matches lost its exact workflow.");
+
+        foreach (string prompt in new[]
+        {
+            "TR", "SC", "ED", "INQ", "PRT", "RUN", "EXT", "PGM", "UCI", "ID", "LOCK", "RPC", "SRV", "PROT",
+            "HANDOFF", "WRONGTYPE"
+        })
         {
             var unsupported = navigation.Submit(prompt);
-            Require(unsupported.TerminalOption == null && !string.IsNullOrWhiteSpace(unsupported.Status),
-                "An unreviewed, restricted, or noninteractive option requested terminal execution.");
+            Require(unsupported.WorkflowOption == null && !unsupported.EndsSession && !string.IsNullOrWhiteSpace(unsupported.Status),
+                "Unsupported or restricted option " + prompt + " started a workflow.");
         }
 
-        var native = navigation.Submit("RML");
-        Require(native.WorkflowOption == "XMREAD" && native.TerminalOption == null,
-            "A native workflow was redirected to the terminal.");
+        var reader = navigation.Submit("RML");
+        Require(reader.WorkflowOption == "XMREAD" && !reader.EndsSession, "Read/Manage Messages did not open.");
         var counts = navigation.Submit("NML");
-        Require(counts.Status == "IN basket has 2 messages, including 1 new." && counts.TerminalOption == null,
-            "The MailMan summary was redirected to the terminal.");
+        Require(counts.Status == "IN basket has 2 messages, including 1 new." && counts.WorkflowOption == null,
+            "The MailMan summary did not remain an inline status.");
         var close = navigation.Submit("HALT");
-        Require(close.EndsSession && close.TerminalOption == null, "Halt was redirected to the terminal.");
+        Require(close.EndsSession && close.WorkflowOption == null, "Halt did not request sign-out.");
         var child = navigation.Submit("SM");
-        Require(child.Title == "Submenu" && child.TerminalOption == null,
-            "Opening a submenu requested terminal execution.");
+        Require(child.Title == "Submenu" && child.WorkflowOption == null, "The submenu did not open.");
     }
 
-    private static void RevalidatesExactTerminalJumpBeforeHandoff()
+    private static void RevalidatesNativeWorkflowJumpBeforeOpening()
     {
         const string primary =
             "MENU|1|OK|Primary Help|\r\nITEM|8|A|HP|Help|LEGACY|XUVERSIONEW-HELP|\r\n";
@@ -910,7 +910,7 @@ internal static class KernelMenuTests
             "JUMP|1|OK|\r\n" +
             "ITEM|P|1|8|A|HP|Help|XUVERSIONEW-HELP|Engineering Main Menu|Primary Help\r\n" +
             "ITEM|S|2|9|A|HS|Help|XUUSERHELP|Secondary Options|Secondary Help";
-        bool changed = false;
+        string refreshedSecondary = secondary;
         var requests = new List<string>();
         var navigation = new VistaMenuNavigation((group, path, offset) =>
         {
@@ -920,25 +920,35 @@ internal static class KernelMenuTests
             if (group == VistaMenuGroup.Primary && path == "1")
                 return primary;
             if (group == VistaMenuGroup.Secondary && path == "2")
-                return changed ? Denied : secondary;
+                return refreshedSecondary;
             return Denied;
-        }, search: (query, offset) => results, allowKernelTerminal: true);
+        }, search: (query, offset) => results);
         navigation.OpenGroup(VistaMenuGroup.Primary);
         var matches = navigation.Submit("^Help");
-        Require(matches.ShowsMatches && matches.Choices.Count == 2 && matches.TerminalOption == null,
-            "Duplicate labels selected a terminal workflow before the user chose its path.");
+        Require(matches.ShowsMatches && matches.Choices.Count == 2 && matches.WorkflowOption == null,
+            "Duplicate labels opened a workflow before the user chose its path.");
         var selected = navigation.Select(matches.Choices.Single(choice => choice.Group == VistaMenuGroup.Secondary));
-        Require(selected.TerminalOption?.OptionName == "XUUSERHELP" &&
-            selected.TerminalOption.Text == "Help" && selected.TerminalOption.ParentPath == "2",
-            "The terminal fallback did not preserve the selected option's identity and revalidated path.");
+        Require(selected.WorkflowOption == "XUUSERHELP" && selected.Title == "Secondary Help"
+            && selected.Group == VistaMenuGroup.Secondary && !selected.ShowsMatches,
+            "The workflow did not open from its exact revalidated parent menu.");
         Require(requests.SequenceEqual(new[] { "Primary:", "Secondary:2" }),
-            "The terminal fallback did not revalidate the exact selected branch.");
+            "Workflow selection did not revalidate the exact selected branch.");
 
-        var stale = navigation.Submit("^Help").Choices.Single(choice => choice.Group == VistaMenuGroup.Secondary);
-        changed = true;
-        var denied = navigation.Select(stale);
-        Require(denied.TerminalOption == null && !string.IsNullOrWhiteSpace(denied.Status),
-            "A denied route started a terminal workflow from stale search results.");
+        foreach (string changed in new[]
+        {
+            Denied,
+            secondary.Replace("|LEGACY|XUUSERHELP|", "|UNAVAILABLE|XUUSERHELP|OUT_OF_ORDER"),
+            secondary.Replace("|XUUSERHELP|", "|OTHER HELP|"),
+            secondary.Replace("ITEM|9|", "ITEM|10|"),
+            secondary.Replace("ITEM|9|A|", "ITEM|9|R|")
+        })
+        {
+            var stale = navigation.Submit("^Help").Choices.Single(choice => choice.Group == VistaMenuGroup.Secondary);
+            refreshedSecondary = changed;
+            var rejected = navigation.Select(stale);
+            Require(rejected.WorkflowOption == null && !string.IsNullOrWhiteSpace(rejected.Status),
+                "A denied, restricted, changed, or moved option opened from stale search results.");
+        }
     }
 
     private static void ReadsAllPagesInEdgeOrder()

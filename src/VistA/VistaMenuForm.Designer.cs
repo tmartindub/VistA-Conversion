@@ -4,7 +4,8 @@ namespace VistaStartup
     {
         private System.Windows.Forms.Button signOutButton;
         private System.Windows.Forms.TableLayoutPanel bodyLayout;
-        private VistaKernelTerminalControl kernelTerminal;
+        private VistaFileAttributesControl fileAttributes;
+        private VistaKernelInformationControl kernelInformation;
         private System.Windows.Forms.FlowLayoutPanel menuRail;
         private System.Windows.Forms.Label menuRailLabel;
         private System.Windows.Forms.Button primaryButton;
@@ -54,7 +55,8 @@ namespace VistaStartup
             this.leftOptionColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.rightOptionColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.statusLabel = new System.Windows.Forms.Label();
-            this.kernelTerminal = new VistaKernelTerminalControl();
+            this.fileAttributes = new VistaFileAttributesControl();
+            this.kernelInformation = new VistaKernelInformationControl();
             this.bodyLayout.SuspendLayout();
             this.menuRail.SuspendLayout();
             this.workspaceLayout.SuspendLayout();
@@ -366,11 +368,17 @@ namespace VistaStartup
             this.statusLabel.Name = "statusLabel";
             this.statusLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
 
-            this.kernelTerminal.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.kernelTerminal.Name = "kernelTerminal";
-            this.kernelTerminal.TabIndex = 1;
-            this.kernelTerminal.Visible = false;
-            this.kernelTerminal.CloseRequested += new System.EventHandler(this.KernelTerminal_CloseRequested);
+            this.fileAttributes.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.fileAttributes.Name = "fileAttributes";
+            this.fileAttributes.TabIndex = 1;
+            this.fileAttributes.Visible = false;
+            this.fileAttributes.CloseRequested += new System.EventHandler(this.NativeOption_CloseRequested);
+
+            this.kernelInformation.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.kernelInformation.Name = "kernelInformation";
+            this.kernelInformation.TabIndex = 2;
+            this.kernelInformation.Visible = false;
+            this.kernelInformation.CloseRequested += new System.EventHandler(this.NativeOption_CloseRequested);
 
             this.AcceptButton = this.enterButton;
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 17F);
@@ -378,7 +386,8 @@ namespace VistaStartup
             this.BackColor = System.Drawing.Color.White;
             this.ClientSize = new System.Drawing.Size(1170, 708);
             this.Controls.Add(this.bodyLayout);
-            this.Controls.Add(this.kernelTerminal);
+            this.Controls.Add(this.fileAttributes);
+            this.Controls.Add(this.kernelInformation);
             this.Font = new System.Drawing.Font("Segoe UI", 10F);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.Sizable;
             this.ForeColor = System.Drawing.Color.FromArgb(23, 44, 64);

@@ -12,7 +12,8 @@ namespace VistaStartup
     internal sealed class VistaBrokerMenuSession : IDisposable
     {
         private const string BrokerDll = "Bapi32.dll";
-        private const string TerminalRequestProcedure = "ZVC TERMINAL REQUEST";
+        private const string FileDictionaryProcedure = "ZVC FILE DICTIONARY";
+        private const string KernelInformationProcedure = "ZVC KERNEL READ";
         private const string ContextName = "ZVC VISTA WORKSPACE";
         private const string ReadMenuProcedure = "ZVC MENU READ";
         private const string SearchMenuProcedure = "ZVC MENU JUMP";
@@ -63,8 +64,7 @@ namespace VistaStartup
         internal VistaBrokerMenuSession(string address, int port, int signInTimeout, bool signInOnly)
         {
             navigation = new VistaMenuNavigation(ReadMenu, () => CallProcedure(ReadInboxProcedure),
-                (query, offset) => CallProcedure(SearchMenuProcedure, query, offset.ToString(CultureInfo.InvariantCulture)),
-                allowKernelTerminal: KernelTerminalSession.Available(address, port));
+                (query, offset) => CallProcedure(SearchMenuProcedure, query, offset.ToString(CultureInfo.InvariantCulture)));
             brokerThread = new Thread(() => Run(address, port, signInTimeout, signInOnly)) { IsBackground = true };
             brokerThread.SetApartmentState(ApartmentState.STA);
             brokerThread.Start();
@@ -107,8 +107,17 @@ namespace VistaStartup
             Request(() => MailManReader.ReadOptionReport(
                 CallProcedure(procedure, Convert.ToBase64String(Encoding.UTF8.GetBytes(input)))));
 
-        internal Task<string> RequestTerminal(string optionName) =>
-            Request(() => KernelTerminalLaunch.ReadTicket(CallProcedure(TerminalRequestProcedure, optionName)));
+        internal Task<FileManFileSearch> SearchFileAttributes(string query, string after) =>
+            Request(() => NativeOptionReader.ReadFileSearch(CallProcedure(FileDictionaryProcedure,
+                "FILES", Convert.ToBase64String(Encoding.UTF8.GetBytes(query)), after), after));
+
+        internal Task<FileManFileDescription> ReadFileAttributes(string number, string after) =>
+            Request(() => NativeOptionReader.ReadFileDescription(CallProcedure(FileDictionaryProcedure,
+                "FIELDS", number, after), number, after));
+
+        internal Task<KernelInformationPage> ReadKernelInformation(string option, string frame) =>
+            Request(() => NativeOptionReader.ReadKernelInformation(CallProcedure(KernelInformationProcedure,
+                option, frame), option, frame));
 
         internal Task<PatientSearchResult> SearchPatients(string query, string option) =>
             Request(() => PatientInquiry.ReadSearch(

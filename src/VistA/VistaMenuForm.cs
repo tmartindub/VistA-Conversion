@@ -14,8 +14,10 @@ namespace VistaStartup
         private readonly Func<Task<VistaMenuPage>> back;
         private readonly Func<bool, Task<VistaMenuPage>> turnMatchPage;
         private readonly Func<string, Form> createWorkflow;
-        private readonly Func<string, Task<string>> requestTerminal;
-        private KernelTerminalLaunch terminalLaunch;
+        private readonly Func<string, string, Task<FileManFileSearch>> searchFiles;
+        private readonly Func<string, string, Task<FileManFileDescription>> readFile;
+        private readonly Func<string, string, Task<KernelInformationPage>> readKernelInformation;
+        private UserControl activeOption;
         private VistaMenuPage currentPage;
         private bool requestInProgress;
         private bool sessionEnded;
@@ -28,8 +30,10 @@ namespace VistaStartup
         internal VistaMenuForm(VistaMenuPage firstPage, Func<VistaMenuGroup, Task<VistaMenuPage>> openGroup,
             Func<string, Task<VistaMenuPage>> submit, Func<VistaMenuChoice, Task<VistaMenuPage>> select,
             Func<int, Task<VistaMenuPage>> breadcrumb, Func<Task<VistaMenuPage>> back,
-            Func<bool, Task<VistaMenuPage>> turnMatchPage = null,
-            Func<string, Form> createWorkflow = null, Func<string, Task<string>> requestTerminal = null) : this()
+            Func<bool, Task<VistaMenuPage>> turnMatchPage,
+            Func<string, Form> createWorkflow, Func<string, string, Task<FileManFileSearch>> searchFiles,
+            Func<string, string, Task<FileManFileDescription>> readFile,
+            Func<string, string, Task<KernelInformationPage>> readKernelInformation) : this()
         {
             this.openGroup = openGroup ?? throw new ArgumentNullException(nameof(openGroup));
             this.submit = submit ?? throw new ArgumentNullException(nameof(submit));
@@ -38,7 +42,9 @@ namespace VistaStartup
             this.back = back ?? throw new ArgumentNullException(nameof(back));
             this.turnMatchPage = turnMatchPage;
             this.createWorkflow = createWorkflow;
-            this.requestTerminal = requestTerminal;
+            this.searchFiles = searchFiles ?? throw new ArgumentNullException(nameof(searchFiles));
+            this.readFile = readFile ?? throw new ArgumentNullException(nameof(readFile));
+            this.readKernelInformation = readKernelInformation ?? throw new ArgumentNullException(nameof(readKernelInformation));
             DisplayPage(firstPage ?? throw new ArgumentNullException(nameof(firstPage)));
             SetNavigationEnabled(true);
         }
@@ -132,8 +138,15 @@ namespace VistaStartup
 
         protected override bool ProcessCmdKey(ref Message message, Keys keyData)
         {
-            if (terminalLaunch != null)
+            if (activeOption != null)
+            {
+                if (keyData == Keys.Escape)
+                {
+                    NativeOption_CloseRequested(activeOption, EventArgs.Empty);
+                    return true;
+                }
                 return base.ProcessCmdKey(ref message, keyData);
+            }
             if (keyData == Keys.Enter && optionGrid.ContainsFocus)
             {
                 OptionGrid_KeyDown(optionGrid, new KeyEventArgs(Keys.Enter));
@@ -205,7 +218,7 @@ namespace VistaStartup
 
         private async Task NavigateAsync(Func<Task<VistaMenuPage>> request)
         {
-            if (requestInProgress || sessionEnded || terminalLaunch != null || IsDisposed || Disposing || currentPage == null)
+            if (requestInProgress || sessionEnded || activeOption != null || IsDisposed || Disposing || currentPage == null)
                 return;
 
             requestInProgress = true;
@@ -224,28 +237,16 @@ namespace VistaStartup
                 }
                 DisplayPage(nextPage);
                 optionTextBox.Clear();
-                if (nextPage.TerminalOption != null)
+                if (nextPage.WorkflowOption == "DILIST")
                 {
-                    if (requestTerminal == null)
-                        throw new VistaTerminalUnavailableException("The VistA Kernel terminal is unavailable.");
-                    VistaMenuChoice option = nextPage.TerminalOption;
-                    string ticket = await requestTerminal(option.OptionName);
-                    if (IsDisposed || Disposing)
-                        return;
-                    terminalLaunch = new KernelTerminalLaunch(kernelTerminal, ticket, option.OptionName);
-                    AcceptButton = null;
-                    bodyLayout.Hide();
-                    kernelTerminal.Show();
-                    kernelTerminal.BringToFront();
-                    try
-                    {
-                        kernelTerminal.BeginSession(option.Text);
-                    }
-                    catch
-                    {
-                        KernelTerminal_CloseRequested(kernelTerminal, EventArgs.Empty);
-                        throw;
-                    }
+                    ShowNativeOption(fileAttributes);
+                    fileAttributes.BeginView(searchFiles, readFile);
+                }
+                else if (nextPage.WorkflowOption == "XUTIME" || nextPage.WorkflowOption == "XUUSERHELP"
+                    || nextPage.WorkflowOption == "XUVERSIONEW-HELP")
+                {
+                    ShowNativeOption(kernelInformation);
+                    kernelInformation.BeginView(nextPage.WorkflowOption, readKernelInformation);
                 }
                 else if (nextPage.WorkflowOption != null)
                 {
@@ -262,34 +263,21 @@ namespace VistaStartup
             {
                 if (IsDisposed || Disposing)
                     return;
-                sessionEnded = true;
-                currentPage = null;
-                optionGrid.Rows.Clear();
-                optionGrid.Visible = false;
-                optionTextBox.Clear();
-                promptLayout.Visible = false;
-                breadcrumbViewport.Visible = false;
-                matchesLayout.Visible = false;
-                breadcrumbLinks.Text = string.Empty;
-                menuTitleLabel.Text = "Sign in again";
-                promptLabel.Text = "Your VistA connection ended. Select Sign out to return to the cover.";
-                statusLabel.Text = string.Empty;
-                signOutButton.Focus();
-            }
-            catch (VistaTerminalUnavailableException error)
-            {
-                if (!IsDisposed && !Disposing)
-                    statusLabel.Text = error.Message;
+                DisplaySessionEnded();
             }
             catch (Exception)
             {
                 if (!IsDisposed && !Disposing)
+                {
+                    if (activeOption != null)
+                        NativeOption_CloseRequested(activeOption, EventArgs.Empty);
                     statusLabel.Text = "VistA could not complete that request. Please try again.";
+                }
             }
             finally
             {
                 requestInProgress = false;
-                if (!IsDisposed && !Disposing && !sessionEnded && terminalLaunch == null)
+                if (!IsDisposed && !Disposing && !sessionEnded && activeOption == null)
                 {
                     SetNavigationEnabled(true);
                     FocusPrompt();
@@ -297,23 +285,60 @@ namespace VistaStartup
             }
         }
 
-        private void KernelTerminal_CloseRequested(object sender, EventArgs e)
+        private void ShowNativeOption(UserControl option)
         {
-            terminalLaunch?.Dispose();
-            terminalLaunch = null;
-            kernelTerminal.ResetSession();
-            kernelTerminal.Hide();
-            bodyLayout.Show();
-            AcceptButton = enterButton;
-            SetNavigationEnabled(!sessionEnded);
-            FocusPrompt();
+            activeOption = option;
+            AcceptButton = null;
+            bodyLayout.Hide();
+            option.Show();
+            option.BringToFront();
         }
 
-        protected override void OnFormClosed(FormClosedEventArgs e)
+        private void NativeOption_CloseRequested(object sender, EventArgs e)
         {
-            terminalLaunch?.Dispose();
-            terminalLaunch = null;
-            base.OnFormClosed(e);
+            if (activeOption == null || IsDisposed || Disposing)
+                return;
+
+            bool connectionEnded;
+            if (activeOption == fileAttributes)
+            {
+                connectionEnded = fileAttributes.SessionEnded;
+                fileAttributes.ResetView();
+            }
+            else
+            {
+                connectionEnded = kernelInformation.SessionEnded;
+                kernelInformation.ResetView();
+            }
+            activeOption.Hide();
+            activeOption = null;
+            bodyLayout.Show();
+            AcceptButton = enterButton;
+            if (connectionEnded)
+                DisplaySessionEnded();
+            else
+            {
+                SetNavigationEnabled(true);
+                FocusPrompt();
+            }
+        }
+
+        private void DisplaySessionEnded()
+        {
+            sessionEnded = true;
+            currentPage = null;
+            SetNavigationEnabled(false);
+            optionGrid.Rows.Clear();
+            optionGrid.Visible = false;
+            optionTextBox.Clear();
+            promptLayout.Visible = false;
+            breadcrumbViewport.Visible = false;
+            matchesLayout.Visible = false;
+            breadcrumbLinks.Text = string.Empty;
+            menuTitleLabel.Text = "Sign in again";
+            promptLabel.Text = "Your VistA connection ended. Select Sign out to return to the cover.";
+            statusLabel.Text = string.Empty;
+            signOutButton.Focus();
         }
 
         private void SetNavigationEnabled(bool enabled)
