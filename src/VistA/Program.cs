@@ -115,7 +115,7 @@ namespace VistaStartup
                             return outcome;
 
                         using (var form = new VistaMenuForm(session.FirstPage, session.OpenGroup, session.Submit,
-                            session.Select, session.Breadcrumb, session.Back))
+                            session.Select, session.Breadcrumb, session.Back, session.TurnMatchPage))
                         {
                             form.Shown += (sender, e) => menuReady.Set();
                             Application.Run(form);

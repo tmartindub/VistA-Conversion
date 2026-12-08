@@ -16,6 +16,7 @@ namespace VistaStartup
         private System.Windows.Forms.TableLayoutPanel workspaceLayout;
         private System.Windows.Forms.TableLayoutPanel trailLayout;
         private System.Windows.Forms.Button backButton;
+        private System.Windows.Forms.Panel breadcrumbViewport;
         private System.Windows.Forms.LinkLabel breadcrumbLinks;
         private System.Windows.Forms.Label menuTitleLabel;
         private System.Windows.Forms.Label promptLabel;
@@ -24,6 +25,8 @@ namespace VistaStartup
         private System.Windows.Forms.Button enterButton;
         private System.Windows.Forms.TableLayoutPanel matchesLayout;
         private System.Windows.Forms.Label matchesLabel;
+        private System.Windows.Forms.LinkLabel previousMatchesLink;
+        private System.Windows.Forms.LinkLabel nextMatchesLink;
         private System.Windows.Forms.LinkLabel clearMatchesLink;
         private System.Windows.Forms.DataGridView optionGrid;
         private System.Windows.Forms.DataGridViewTextBoxColumn leftOptionColumn;
@@ -46,6 +49,7 @@ namespace VistaStartup
             this.workspaceLayout = new System.Windows.Forms.TableLayoutPanel();
             this.trailLayout = new System.Windows.Forms.TableLayoutPanel();
             this.backButton = new System.Windows.Forms.Button();
+            this.breadcrumbViewport = new System.Windows.Forms.Panel();
             this.breadcrumbLinks = new System.Windows.Forms.LinkLabel();
             this.menuTitleLabel = new System.Windows.Forms.Label();
             this.promptLabel = new System.Windows.Forms.Label();
@@ -54,6 +58,8 @@ namespace VistaStartup
             this.enterButton = new System.Windows.Forms.Button();
             this.matchesLayout = new System.Windows.Forms.TableLayoutPanel();
             this.matchesLabel = new System.Windows.Forms.Label();
+            this.previousMatchesLink = new System.Windows.Forms.LinkLabel();
+            this.nextMatchesLink = new System.Windows.Forms.LinkLabel();
             this.clearMatchesLink = new System.Windows.Forms.LinkLabel();
             this.optionGrid = new System.Windows.Forms.DataGridView();
             this.leftOptionColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
@@ -64,6 +70,7 @@ namespace VistaStartup
             this.menuRail.SuspendLayout();
             this.workspaceLayout.SuspendLayout();
             this.trailLayout.SuspendLayout();
+            this.breadcrumbViewport.SuspendLayout();
             this.promptLayout.SuspendLayout();
             this.matchesLayout.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.optionGrid)).BeginInit();
@@ -233,7 +240,7 @@ namespace VistaStartup
             this.trailLayout.RowCount = 1;
             this.trailLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
             this.trailLayout.Controls.Add(this.backButton, 0, 0);
-            this.trailLayout.Controls.Add(this.breadcrumbLinks, 1, 0);
+            this.trailLayout.Controls.Add(this.breadcrumbViewport, 1, 0);
             this.trailLayout.Dock = System.Windows.Forms.DockStyle.Fill;
             this.trailLayout.Margin = new System.Windows.Forms.Padding(0);
             this.trailLayout.Name = "trailLayout";
@@ -253,10 +260,18 @@ namespace VistaStartup
             this.backButton.UseVisualStyleBackColor = false;
             this.backButton.Click += new System.EventHandler(this.BackButton_Click);
 
+            this.breadcrumbViewport.AutoScroll = true;
+            this.breadcrumbViewport.Controls.Add(this.breadcrumbLinks);
+            this.breadcrumbViewport.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.breadcrumbViewport.Margin = new System.Windows.Forms.Padding(0);
+            this.breadcrumbViewport.MinimumSize = new System.Drawing.Size(0, 39);
+            this.breadcrumbViewport.Name = "breadcrumbViewport";
+            this.breadcrumbViewport.TabIndex = 1;
+
             this.breadcrumbLinks.AccessibleName = "Current menu path";
             this.breadcrumbLinks.ActiveLinkColor = System.Drawing.Color.FromArgb(165, 68, 30);
             this.breadcrumbLinks.AutoSize = true;
-            this.breadcrumbLinks.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.breadcrumbLinks.Location = new System.Drawing.Point(0, 3);
             this.breadcrumbLinks.LinkBehavior = System.Windows.Forms.LinkBehavior.AlwaysUnderline;
             this.breadcrumbLinks.LinkColor = System.Drawing.Color.FromArgb(29, 83, 126);
             this.breadcrumbLinks.Margin = new System.Windows.Forms.Padding(0);
@@ -321,13 +336,17 @@ namespace VistaStartup
 
             this.matchesLayout.AutoSize = true;
             this.matchesLayout.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.matchesLayout.ColumnCount = 2;
+            this.matchesLayout.ColumnCount = 4;
             this.matchesLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.matchesLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.matchesLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
             this.matchesLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
             this.matchesLayout.RowCount = 1;
             this.matchesLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
             this.matchesLayout.Controls.Add(this.matchesLabel, 0, 0);
-            this.matchesLayout.Controls.Add(this.clearMatchesLink, 1, 0);
+            this.matchesLayout.Controls.Add(this.previousMatchesLink, 1, 0);
+            this.matchesLayout.Controls.Add(this.nextMatchesLink, 2, 0);
+            this.matchesLayout.Controls.Add(this.clearMatchesLink, 3, 0);
             this.matchesLayout.Dock = System.Windows.Forms.DockStyle.Fill;
             this.matchesLayout.Margin = new System.Windows.Forms.Padding(3, 8, 7, 0);
             this.matchesLayout.Name = "matchesLayout";
@@ -340,12 +359,34 @@ namespace VistaStartup
             this.matchesLabel.Name = "matchesLabel";
             this.matchesLabel.Text = "Matching choices";
 
+            this.previousMatchesLink.Anchor = System.Windows.Forms.AnchorStyles.Right;
+            this.previousMatchesLink.AutoSize = true;
+            this.previousMatchesLink.LinkColor = System.Drawing.Color.FromArgb(29, 83, 126);
+            this.previousMatchesLink.Margin = new System.Windows.Forms.Padding(0, 0, 16, 0);
+            this.previousMatchesLink.Name = "previousMatchesLink";
+            this.previousMatchesLink.TabIndex = 0;
+            this.previousMatchesLink.TabStop = true;
+            this.previousMatchesLink.Text = "Previous matches";
+            this.previousMatchesLink.Visible = false;
+            this.previousMatchesLink.LinkClicked += new System.Windows.Forms.LinkLabelLinkClickedEventHandler(this.MatchPageLink_LinkClicked);
+
+            this.nextMatchesLink.Anchor = System.Windows.Forms.AnchorStyles.Right;
+            this.nextMatchesLink.AutoSize = true;
+            this.nextMatchesLink.LinkColor = System.Drawing.Color.FromArgb(29, 83, 126);
+            this.nextMatchesLink.Margin = new System.Windows.Forms.Padding(0, 0, 16, 0);
+            this.nextMatchesLink.Name = "nextMatchesLink";
+            this.nextMatchesLink.TabIndex = 1;
+            this.nextMatchesLink.TabStop = true;
+            this.nextMatchesLink.Text = "Next matches";
+            this.nextMatchesLink.Visible = false;
+            this.nextMatchesLink.LinkClicked += new System.Windows.Forms.LinkLabelLinkClickedEventHandler(this.MatchPageLink_LinkClicked);
+
             this.clearMatchesLink.Anchor = System.Windows.Forms.AnchorStyles.Right;
             this.clearMatchesLink.AutoSize = true;
             this.clearMatchesLink.LinkColor = System.Drawing.Color.FromArgb(29, 83, 126);
             this.clearMatchesLink.Margin = new System.Windows.Forms.Padding(0);
             this.clearMatchesLink.Name = "clearMatchesLink";
-            this.clearMatchesLink.TabIndex = 0;
+            this.clearMatchesLink.TabIndex = 2;
             this.clearMatchesLink.TabStop = true;
             this.clearMatchesLink.Text = "Clear matches";
             this.clearMatchesLink.LinkClicked += new System.Windows.Forms.LinkLabelLinkClickedEventHandler(this.ClearMatchesLink_LinkClicked);
@@ -420,6 +461,8 @@ namespace VistaStartup
             this.menuRail.PerformLayout();
             this.workspaceLayout.ResumeLayout(false);
             this.workspaceLayout.PerformLayout();
+            this.breadcrumbViewport.ResumeLayout(false);
+            this.breadcrumbViewport.PerformLayout();
             this.trailLayout.ResumeLayout(false);
             this.trailLayout.PerformLayout();
             this.promptLayout.ResumeLayout(false);

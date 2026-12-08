@@ -12,6 +12,7 @@ namespace VistaStartup
         private readonly Func<VistaMenuChoice, Task<VistaMenuPage>> select;
         private readonly Func<int, Task<VistaMenuPage>> breadcrumb;
         private readonly Func<Task<VistaMenuPage>> back;
+        private readonly Func<bool, Task<VistaMenuPage>> turnMatchPage;
         private VistaMenuPage currentPage;
         private bool requestInProgress;
         private bool sessionEnded;
@@ -23,13 +24,15 @@ namespace VistaStartup
 
         internal VistaMenuForm(VistaMenuPage firstPage, Func<VistaMenuGroup, Task<VistaMenuPage>> openGroup,
             Func<string, Task<VistaMenuPage>> submit, Func<VistaMenuChoice, Task<VistaMenuPage>> select,
-            Func<int, Task<VistaMenuPage>> breadcrumb, Func<Task<VistaMenuPage>> back) : this()
+            Func<int, Task<VistaMenuPage>> breadcrumb, Func<Task<VistaMenuPage>> back,
+            Func<bool, Task<VistaMenuPage>> turnMatchPage = null) : this()
         {
             this.openGroup = openGroup ?? throw new ArgumentNullException(nameof(openGroup));
             this.submit = submit ?? throw new ArgumentNullException(nameof(submit));
             this.select = select ?? throw new ArgumentNullException(nameof(select));
             this.breadcrumb = breadcrumb ?? throw new ArgumentNullException(nameof(breadcrumb));
             this.back = back ?? throw new ArgumentNullException(nameof(back));
+            this.turnMatchPage = turnMatchPage;
             DisplayPage(firstPage ?? throw new ArgumentNullException(nameof(firstPage)));
         }
 
@@ -79,6 +82,14 @@ namespace VistaStartup
         private async void ClearMatchesLink_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
         {
             await NavigateAsync(() => submit(string.Empty));
+        }
+
+        private async void MatchPageLink_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
+        {
+            bool next = ReferenceEquals(sender, nextMatchesLink);
+            if (turnMatchPage != null && currentPage != null && currentPage.ShowsMatches
+                && (next ? currentPage.HasMoreMatches : currentPage.HasPreviousMatches))
+                await NavigateAsync(() => turnMatchPage(next));
         }
 
         private void OptionTextBox_KeyDown(object sender, KeyEventArgs e)
@@ -256,6 +267,8 @@ namespace VistaStartup
             optionTextBox.ReadOnly = !enabled;
             enterButton.Enabled = enabled;
             clearMatchesLink.Enabled = enabled;
+            previousMatchesLink.Enabled = enabled;
+            nextMatchesLink.Enabled = enabled;
             optionGrid.Enabled = enabled;
         }
 
@@ -271,6 +284,8 @@ namespace VistaStartup
             menuTitleLabel.Text = page.Title;
             statusLabel.Text = page.Status;
             matchesLayout.Visible = page.ShowsMatches;
+            previousMatchesLink.Visible = page.ShowsMatches && turnMatchPage != null && page.HasPreviousMatches;
+            nextMatchesLink.Visible = page.ShowsMatches && turnMatchPage != null && page.HasMoreMatches;
             backButton.Visible = page.CanGoBack;
             trailLayout.Visible = page.CanGoBack || page.Breadcrumbs.Count > 1;
             DisplayBreadcrumbs(page);
@@ -315,6 +330,7 @@ namespace VistaStartup
         private void DisplayBreadcrumbs(VistaMenuPage page)
         {
             const string separator = "  \u203a  ";
+            breadcrumbViewport.AutoScrollPosition = Point.Empty;
             breadcrumbLinks.Text = string.Join(separator, page.Breadcrumbs);
             breadcrumbLinks.Links.Clear();
             int start = 0;

@@ -14,6 +14,7 @@ namespace VistaStartup
         private const string BrokerDll = "Bapi32.dll";
         private const string ContextName = "ZVC VISTA WORKSPACE";
         private const string ReadMenuProcedure = "ZVC MENU READ";
+        private const string SearchMenuProcedure = "ZVC MENU JUMP";
         private const string ReadInboxProcedure = "ZVC MAIL IN SUMMARY";
         private const int NativeCallDeadlineMilliseconds = 35000;
 
@@ -51,7 +52,8 @@ namespace VistaStartup
 
         internal VistaBrokerMenuSession(string address, int port, int signInTimeout, bool signInOnly)
         {
-            navigation = new VistaMenuNavigation(ReadMenu, () => CallProcedure(ReadInboxProcedure));
+            navigation = new VistaMenuNavigation(ReadMenu, () => CallProcedure(ReadInboxProcedure),
+                (query, offset) => CallProcedure(SearchMenuProcedure, query, offset.ToString(CultureInfo.InvariantCulture)));
             brokerThread = new Thread(() => Run(address, port, signInTimeout, signInOnly)) { IsBackground = true };
             brokerThread.SetApartmentState(ApartmentState.STA);
             brokerThread.Start();
@@ -66,6 +68,8 @@ namespace VistaStartup
         internal Task<VistaMenuPage> Breadcrumb(int index) => Request(() => navigation.Breadcrumb(index));
 
         internal Task<VistaMenuPage> Back() => Request(navigation.Back);
+
+        internal Task<VistaMenuPage> TurnMatchPage(bool next) => Request(() => navigation.TurnMatchPage(next));
 
         private Task<VistaMenuPage> Request(Func<VistaMenuPage> command)
         {
@@ -172,7 +176,7 @@ namespace VistaStartup
                 RpcbPropSet(broker, "RemoteProcedure", procedure);
                 for (int index = 0; index < parameters.Length; index++)
                     RpcbParamSet(broker, index, 0, parameters[index]);
-                // Both workspace RPCs are bounded to at most 8 KiB. The DLL API does not take a capacity.
+                // The workspace RPCs are bounded to at most 8 KiB. The DLL API does not take a capacity.
                 var result = new byte[65536];
                 RpcbCall(broker, result);
                 if (!IsConnected())

@@ -31,6 +31,9 @@ internal static class KernelMenuTests
         "ITEM|2|A|TM|Time|LEGACY|TEST TIME|\r\n" +
         "ITEM|3|M|OP|Open Orders|OPEN|TEST OPEN ORDERS|\r\n";
     private const string Denied = "MENU|1|NO_ACCESS||\r\n";
+    private const string OpenOrdersJump = "ITEM|P|1|4|M|OP|Open Orders|TEST OPEN ORDERS|Engineering Main Menu|Work Orders\r\n";
+    private const string SecondaryToolsJump = "ITEM|S||1|M|ST|Secondary Tools|TEST SECONDARY TOOLS|Secondary Options\r\n";
+    private const string ToolboxJump = "ITEM|C||1|M|TBOX|User's Toolbox|TEST TOOLBOX|Common Options\r\n";
 
     private static int Main()
     {
@@ -44,7 +47,15 @@ internal static class KernelMenuTests
             ListsAvailableGroupsAndClearsMatchesOnEnter,
             JumpsToAuthorizedNestedMenu,
             UsesExplicitCommonShortcut,
-            PrefersAssignedJumpAndUsesCommonFallback,
+            UsesAuthorizedScopeReturnedByServer,
+            JumpsToDeepMenuWithServerBreadcrumbs,
+            JumpsToNamedRootWithoutInvalidEdge,
+            PagesAmbiguousSearchAndBrowseWithoutOpeningEitherMatch,
+            RefinesResultsThroughTheServer,
+            ReportsSearchFailureInsteadOfNoMatches,
+            DeniedJumpSelectionKeepsCurrentMenu,
+            JumpToAnExecutableChoiceFindsItsParent,
+            RejectsMalformedJumpPaths,
             ReturnsHomeAndBrowsesAllReachableMenus,
             RejectsRestrictedChoiceWithoutReadingIt,
             DeniedGroupDoesNotReplaceCurrentMenu,
@@ -194,13 +205,13 @@ internal static class KernelMenuTests
         var requests = new List<string>();
         var navigation = Navigation(requests);
         navigation.OpenGroup(VistaMenuGroup.Primary);
-        var jump = navigation.Submit("^TEST OPEN ORDERS");
+        requests.Clear();
+        var jump = navigation.Submit("  ^  TEST Open ORDERS  ");
         Require(jump.Title == "Open Orders" && jump.CanGoBack &&
             jump.Breadcrumbs.SequenceEqual(new[] { "Engineering Main Menu", "Work Orders", "Open Orders" }),
             "Caret jump did not preserve the authorized path.");
-        Require(requests.Contains("Primary:1:0") && requests.Last() == "Primary:1,4:0",
-            "Caret jump did not follow the authorized nested edge.");
-        Require(!requests.Contains("Primary:7:0"), "Caret jump traversed a restricted option.");
+        Require(requests.SequenceEqual(new[] { "Jump:TEST Open ORDERS:0", "Primary:1:0", "Primary:1,4:0" }),
+            "Caret jump changed the literal query or read menus beyond revalidating the selected path.");
         Require(navigation.Submit("^").Title == "Work Orders", "A lone caret did not go back one level.");
     }
 
@@ -217,25 +228,215 @@ internal static class KernelMenuTests
             "A Common-only shortcut read another group's menu.");
     }
 
-    private static void PrefersAssignedJumpAndUsesCommonFallback()
+    private static void UsesAuthorizedScopeReturnedByServer()
     {
         var requests = new List<string>();
         var navigation = Navigation(requests);
         navigation.OpenGroup(VistaMenuGroup.Primary);
         requests.Clear();
-        var assignedMatch = navigation.Submit("^TEST OPEN ORDERS");
-        Require(assignedMatch.Group == VistaMenuGroup.Primary && assignedMatch.Title == "Open Orders",
-            "A Common copy took precedence over an assigned menu.");
-        Require(!requests.Any(request => request.StartsWith("Common:", StringComparison.Ordinal)),
-            "A successful assigned jump also searched Common.");
+        var assigned = navigation.Submit("^st");
+        Require(assigned.Group == VistaMenuGroup.Secondary && assigned.Title == "Secondary Tools",
+            "An assigned result did not open in Secondary.");
 
+        var common = navigation.Submit("^tbox");
+        Require(common.Group == VistaMenuGroup.Common && common.Title == "User's Toolbox",
+            "A server-returned Common fallback did not open in Common.");
+        Require(requests.SequenceEqual(new[] { "Jump:st:0", "Secondary::0", "Secondary:1:0",
+            "Jump:tbox:0", "Common::0", "Common:1:0" }), "The client tried to decide scope itself.");
+    }
+
+    private static void JumpsToDeepMenuWithServerBreadcrumbs()
+    {
+        string parentPath = string.Join(",", Enumerable.Range(1, 13));
+        var ancestors = new[] { "Engineering Main Menu" }.Concat(
+            Enumerable.Range(1, 13).Select(level => "Depth " + level)).ToArray();
+        var requests = new List<string>();
+        var navigation = new VistaMenuNavigation((group, path, offset) =>
+        {
+            Require(group == VistaMenuGroup.Primary && offset == 0, "Unexpected deep fixture group or offset.");
+            requests.Add(path);
+            if (path == parentPath + ",14")
+                return "MENU|1|OK|Deep target|\r\n";
+            if (path == parentPath)
+                return "MENU|1|OK|Depth 13|\r\nITEM|14|M|DP|Deep target|OPEN|TEST DEEP|\r\n";
+            return path.Length == 0 ? PrimaryMenu : Denied;
+        }, search: (query, offset) =>
+        {
+            Require(query == "deep" && offset == 0, "Unexpected deep fixture query.");
+            return "JUMP|1|OK|\r\nITEM|P|" + parentPath + "|14|M|DP|Deep target|TEST DEEP|" +
+                string.Join("|", ancestors) + "\r\n";
+        });
+
+        navigation.OpenGroup(VistaMenuGroup.Primary);
+        var page = navigation.Submit("^deep");
+        Require(page.Title == "Deep target" &&
+            page.Breadcrumbs.SequenceEqual(ancestors.Concat(new[] { "Deep target" })),
+            "The deep result lost its full server breadcrumb.");
+        Require(navigation.Back().Title == "Depth 13", "Back did not retain the deep parent path.");
+        Require(requests.SequenceEqual(new[] { "", parentPath, parentPath + ",14", parentPath }),
+            "The client truncated or rebuilt the deep path.");
+    }
+
+    private static void JumpsToNamedRootWithoutInvalidEdge()
+    {
+        var requests = new List<string>();
+        var navigation = Navigation(requests);
+        navigation.OpenGroup(VistaMenuGroup.Secondary);
         requests.Clear();
-        var commonMatch = navigation.Submit("^tbox");
-        Require(commonMatch.Group == VistaMenuGroup.Common && commonMatch.Title == "User's Toolbox",
-            "A jump without an assigned match did not use Common.");
-        int commonRead = requests.IndexOf("Common::0");
-        Require(commonRead > requests.IndexOf("Primary::0") && commonRead > requests.IndexOf("Secondary::0") &&
-            requests.Last() == "Common:1:0", "Common was searched before the assigned groups.");
+        var root = navigation.Submit("^ENMGR");
+        Require(root.Group == VistaMenuGroup.Primary && root.Title == "Engineering Main Menu" && !root.CanGoBack,
+            "A named root did not open as the primary root.");
+        Require(requests.SequenceEqual(new[] { "Jump:ENMGR:0", "Primary::0" }),
+            "Opening a named root appended its zero marker to the path.");
+    }
+
+    private static void PagesAmbiguousSearchAndBrowseWithoutOpeningEitherMatch()
+    {
+        const string first = "ITEM|P||1|M|WO|Work Orders|TEST WORK ORDERS|Engineering Main Menu\r\n";
+        const string second = "ITEM|P||2|M|WI|Work Items|TEST WORK ITEMS|Engineering Main Menu\r\n";
+        foreach (string query in new[] { "work", "?" })
+        {
+            int menuReads = 0;
+            var offsets = new List<int>();
+            var navigation = new VistaMenuNavigation((group, path, offset) =>
+            {
+                menuReads++;
+                Require(path.Length == 0, "An incomplete set of matches opened a submenu.");
+                return PrimaryMenu;
+            }, search: (received, offset) =>
+            {
+                Require(received == query, "Paging changed the search query.");
+                offsets.Add(offset);
+                return offset == 0 ? "JUMP|1|OK|1\r\n" + first :
+                    offset == 1 ? "JUMP|1|OK|\r\n" + second : throw new InvalidOperationException("Unexpected search offset.");
+            });
+
+            navigation.OpenGroup(VistaMenuGroup.Primary);
+            var matches = navigation.Submit("^" + query);
+            Require(matches.ShowsMatches && !matches.HasPreviousMatches && matches.HasMoreMatches &&
+                matches.Choices.Single().Text == "Work Orders", "First match page was not shown with a continuation.");
+
+            var next = navigation.TurnMatchPage(true);
+            Require(next.ShowsMatches && next.HasPreviousMatches && !next.HasMoreMatches &&
+                next.Choices.Single().Text == "Work Items", "Next match page did not replace the displayed choice.");
+
+            var previous = navigation.TurnMatchPage(false);
+            Require(previous.ShowsMatches && !previous.HasPreviousMatches && previous.HasMoreMatches &&
+                previous.Choices.Single().Text == "Work Orders", "Previous match page did not restore its choice.");
+            Require(offsets.Take(2).SequenceEqual(new[] { 0, 1 }) && menuReads == 1,
+                "Search ignored the continuation or read a candidate before selection.");
+
+            var stale = navigation.Select(next.Choices.Single());
+            Require(stale.Title == "Engineering Main Menu" && !string.IsNullOrWhiteSpace(stale.Status) && menuReads == 1,
+                "An option from a different results page was still selectable.");
+        }
+    }
+
+    private static void RefinesResultsThroughTheServer()
+    {
+        var queries = new List<string>();
+        var navigation = new VistaMenuNavigation((group, path, offset) =>
+        {
+            return path == "2" ? WorkItems : path.Length == 0 ? PrimaryMenu : Denied;
+        }, search: (query, offset) =>
+        {
+            Require(offset == 0, "A refinement did not start at the first page.");
+            queries.Add(query);
+            if (query == "?")
+                return "JUMP|1|OK|1\r\nITEM|P||1|M|WO|Work Orders|TEST WORK ORDERS|Engineering Main Menu\r\n";
+            if (query == "Work It")
+                return "JUMP|1|OK|\r\nITEM|P||2|M|WI|Work Items|TEST WORK ITEMS|Engineering Main Menu\r\n";
+            throw new InvalidOperationException("The client changed the refinement query.");
+        });
+
+        navigation.OpenGroup(VistaMenuGroup.Primary);
+        var first = navigation.Submit("^?");
+        Require(first.Choices.Single().Text == "Work Orders" && first.HasMoreMatches,
+            "The browse fixture did not leave a result on the later page.");
+        var refined = navigation.Submit(" Work It ");
+        Require(refined.Title == "Work Items" && queries.SequenceEqual(new[] { "?", "Work It" }),
+            "The client refined only the visible results or failed to open the server match.");
+    }
+
+    private static void ReportsSearchFailureInsteadOfNoMatches()
+    {
+        string response = "JUMP|1|OK|";
+        var navigation = new VistaMenuNavigation((group, path, offset) => PrimaryMenu,
+            search: (query, offset) => response);
+        navigation.OpenGroup(VistaMenuGroup.Primary);
+        string noMatch = navigation.Submit("^missing").Status;
+        foreach (var failure in new[] { "NO_ACCESS", "INVALID_QUERY", "TOO_LARGE", "ERROR" })
+        {
+            response = "JUMP|1|" + failure + "|";
+            var page = navigation.Submit("^missing");
+            Require(page.Title == "Engineering Main Menu" && !string.IsNullOrWhiteSpace(page.Status) &&
+                page.Status != noMatch, failure + " was presented as a complete search with no matches.");
+        }
+    }
+
+    private static void DeniedJumpSelectionKeepsCurrentMenu()
+    {
+        var requests = new List<string>();
+        var navigation = new VistaMenuNavigation((group, path, offset) =>
+        {
+            requests.Add(path);
+            return path == "1" ? WorkOrders : path.Length == 0 ? PrimaryMenu : "MENU|1|INVALID_PATH||";
+        }, search: (query, offset) => "JUMP|1|OK|\r\n" + OpenOrdersJump);
+        var root = navigation.OpenGroup(VistaMenuGroup.Primary);
+        var rejected = navigation.Submit("^open orders");
+        Require(rejected.Group == root.Group && rejected.Title == root.Title &&
+            !string.IsNullOrWhiteSpace(rejected.Status), "A stale route replaced the active menu.");
+        Require(requests.SequenceEqual(new[] { "", "1", "1,4" }), "The stale route was not rechecked on open.");
+    }
+
+    private static void JumpToAnExecutableChoiceFindsItsParent()
+    {
+        var requests = new List<string>();
+        var navigation = new VistaMenuNavigation((group, path, offset) =>
+        {
+            requests.Add(group + ":" + path);
+            return path == "2"
+                ? "MENU|1|OK|Reports Menu|\r\nITEM|8|R|PR|Print Report|LEGACY|TEST PRINT REPORT|\r\n"
+                : PrimaryMenu;
+        }, search: (query, offset) => "JUMP|1|OK|\r\n" +
+            "ITEM|S|2|8|R|PR|Print Report|TEST PRINT REPORT|Secondary Options|Reports Menu");
+        navigation.OpenGroup(VistaMenuGroup.Primary);
+        var destination = navigation.Submit("^Print Report");
+        Require(destination.Group == VistaMenuGroup.Secondary && destination.Title == "Reports Menu" &&
+            destination.Status == "Print Report is currently unavailable.",
+            "A jump to a program option did not navigate to its authorized containing menu.");
+        Require(requests.SequenceEqual(new[] { "Primary:", "Secondary:2" }),
+            "A program option jump did not revalidate the path or made an unexpected read.");
+    }
+
+    private static void RejectsMalformedJumpPaths()
+    {
+        string[] malformed =
+        {
+            "ITEM|P|1,0|4|M|OP|Open Orders|TEST OPEN ORDERS|Engineering Main Menu|Work Orders|Missing Edge",
+            "ITEM|P|1|4|M|OP|Open Orders|TEST OPEN ORDERS|Engineering Main Menu",
+            "ITEM|P|1|0|M|OP|Open Orders|TEST OPEN ORDERS|Engineering Main Menu|Work Orders",
+            "ITEM|X||4|M|OP|Open Orders|TEST OPEN ORDERS|Engineering Main Menu"
+        };
+        foreach (var row in malformed)
+        {
+            var navigation = new VistaMenuNavigation((group, path, offset) =>
+            {
+                Require(path.Length == 0, "A malformed search result sent a menu request.");
+                return PrimaryMenu;
+            }, search: (query, offset) => "JUMP|1|OK|\r\n" + row);
+            navigation.OpenGroup(VistaMenuGroup.Primary);
+            try
+            {
+                navigation.Submit("^open orders");
+            }
+            catch (InvalidDataException)
+            {
+                continue;
+            }
+
+            throw new InvalidOperationException("The client accepted an invalid search path.");
+        }
     }
 
     private static void ReturnsHomeAndBrowsesAllReachableMenus()
@@ -252,8 +453,9 @@ internal static class KernelMenuTests
             available.Choices.Any(choice => choice.Group == VistaMenuGroup.Secondary && choice.Text == "Secondary Tools") &&
             available.Choices.Any(choice => choice.Group == VistaMenuGroup.Common && choice.Text == "User's Toolbox"),
             "Caret browse omitted reachable nested or other-group choices.");
-        Require(!available.Choices.Any(choice => choice.Text == "Restricted Work") && !requests.Contains("Primary:7:0"),
-            "Caret browse included or traversed a restricted choice.");
+        Require(!available.Choices.Any(choice => choice.Text == "Restricted Work") &&
+            requests.SequenceEqual(new[] { "Jump:?:0" }),
+            "Caret browse ignored the authoritative search result or started walking ordinary menus.");
         var home = navigation.Submit("^^");
         Require(home.Group == VistaMenuGroup.Primary && home.Title == "Engineering Main Menu" &&
             !home.CanGoBack && !home.ShowsMatches && requests.Last() == "Primary::0",
@@ -458,6 +660,19 @@ internal static class KernelMenuTests
                         default: return Denied;
                     }
                 default: throw new InvalidOperationException("Unexpected menu group.");
+            }
+        }, search: (query, offset) =>
+        {
+            requests.Add("Jump:" + query + ":" + offset.ToString(CultureInfo.InvariantCulture));
+            Require(offset == 0, "A non-paged search requested another page.");
+            switch (query)
+            {
+                case "TEST Open ORDERS": return "JUMP|1|OK|\r\n" + OpenOrdersJump;
+                case "st": return "JUMP|1|OK|\r\n" + SecondaryToolsJump;
+                case "tbox": return "JUMP|1|OK|\r\n" + ToolboxJump;
+                case "ENMGR": return "JUMP|1|OK|\r\nITEM|P||0|M||Engineering Main Menu|ENMGR|Engineering Main Menu\r\n";
+                case "?": return "JUMP|1|OK|\r\n" + OpenOrdersJump + SecondaryToolsJump + ToolboxJump;
+                default: throw new InvalidOperationException("Unexpected search query.");
             }
         });
     }

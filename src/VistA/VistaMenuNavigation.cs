@@ -16,11 +16,14 @@ namespace VistaStartup
         internal bool CanGoBack => Breadcrumbs.Count > 1;
         internal bool ShowsMatches { get; }
         internal bool EndsSession { get; }
+        internal bool HasPreviousMatches { get; }
+        internal bool HasMoreMatches { get; }
         internal IReadOnlyList<string> Breadcrumbs { get; }
         internal IReadOnlyList<VistaMenuChoice> Choices { get; }
 
         internal VistaMenuPage(VistaMenuGroup group, string title, string status,
-            IReadOnlyList<string> breadcrumbs, IReadOnlyList<VistaMenuChoice> choices, bool showsMatches, bool endsSession)
+            IReadOnlyList<string> breadcrumbs, IReadOnlyList<VistaMenuChoice> choices, bool showsMatches, bool endsSession,
+            bool hasPreviousMatches = false, bool hasMoreMatches = false)
         {
             Group = group;
             Title = title;
@@ -29,6 +32,8 @@ namespace VistaStartup
             Choices = choices;
             ShowsMatches = showsMatches;
             EndsSession = endsSession;
+            HasPreviousMatches = hasPreviousMatches;
+            HasMoreMatches = hasMoreMatches;
         }
     }
 
@@ -69,14 +74,19 @@ namespace VistaStartup
     {
         private const int MaxResponseLength = 8192;
         private const int MaxOptionsPerMenu = 4096;
-        private const int MaxJumpMenus = 256;
-        private const int MaxMenuDepth = 12;
+        private const int MaxJumpQueryLength = 80;
+        private const int MaxMenuPathLength = 900;
 
         private readonly Func<VistaMenuGroup, string, int, string> read;
         private readonly Func<string> readInbox;
+        private readonly Func<string, int, string> search;
+        private readonly Stack<int> previousJumpOffsets = new Stack<int>();
         private VistaMenuChoice[] shownChoices;
         private MenuBranch current;
         private bool showsMatches;
+        private string jumpPrompt;
+        private int jumpOffset;
+        private int nextJumpOffset;
 
         private sealed class MenuBranch
         {
@@ -87,10 +97,12 @@ namespace VistaStartup
             internal string Title => Breadcrumbs[Breadcrumbs.Length - 1];
         }
 
-        internal VistaMenuNavigation(Func<VistaMenuGroup, string, int, string> read, Func<string> readInbox = null)
+        internal VistaMenuNavigation(Func<VistaMenuGroup, string, int, string> read, Func<string> readInbox = null,
+            Func<string, int, string> search = null)
         {
             this.read = read;
             this.readInbox = readInbox;
+            this.search = search;
         }
 
         internal VistaMenuPage OpenGroup(VistaMenuGroup group)
@@ -115,7 +127,7 @@ namespace VistaStartup
         {
             if (!shownChoices.Contains(choice))
                 return Page("That selection has changed. Choose an option from the current menu.");
-            return OpenChoice(choice);
+            return OpenChoice(choice, jumpPrompt != null);
         }
 
         internal VistaMenuPage Submit(string command)
@@ -130,18 +142,26 @@ namespace VistaStartup
             if (prompt == "?")
                 return Refresh("Select an option by name or synonym. Use ?? to include secondary and common options.");
             if (prompt == "??")
-                return Page("Options from this menu, secondary menus, and the common menu.", AvailableOptions(), true);
+            {
+                var options = AvailableOptions();
+                ClearJumpSearch();
+                return Page("Options from this menu, secondary menus, and the common menu.", options, true);
+            }
             if (prompt[0] == '"')
             {
                 var common = TryReadBranch(VistaMenuGroup.Common, "", new string[0]);
                 string commonPrompt = prompt.Substring(1).Trim();
                 if (common == null)
                     return Page("VistA could not open the common menu.", shownChoices, showsMatches);
-                return commonPrompt.Length == 0 ? OpenGroup(VistaMenuGroup.Common)
-                    : Resolve(Matches(common.Choices, commonPrompt));
+                if (commonPrompt.Length == 0)
+                    return OpenGroup(VistaMenuGroup.Common);
+                ClearJumpSearch();
+                return Resolve(Matches(common.Choices, commonPrompt));
             }
             if (prompt[0] == '^')
                 return Jump(prompt.Substring(1).Trim());
+            if (jumpPrompt != null)
+                return Jump(prompt);
 
             var matches = Matches(current.Choices, prompt);
             if (matches.Length == 0)
@@ -155,10 +175,30 @@ namespace VistaStartup
                 current.Breadcrumbs.Take(current.Breadcrumbs.Length - 1).ToArray(), status);
         }
 
-        private VistaMenuPage OpenChoice(VistaMenuChoice choice)
+        private VistaMenuPage OpenChoice(VistaMenuChoice choice, bool revalidate = false)
         {
             if (choice.Restriction.Length != 0)
                 return Page(choice.Restriction, shownChoices, showsMatches);
+            if (choice.Edge == 0)
+                return OpenGroup(choice.Group);
+            if (revalidate)
+            {
+                // The destination may have moved or been restricted since the search results arrived.
+                var branch = TryReadBranch(choice.Group, choice.ParentPath,
+                    choice.Breadcrumbs.Take(choice.Breadcrumbs.Length - 1).ToArray());
+                var verified = branch?.Choices.FirstOrDefault(option => option.Edge == choice.Edge
+                    && option.OptionName == choice.OptionName && option.IsMenu == choice.IsMenu);
+                if (verified == null || verified.Restriction.Length != 0)
+                    return Page("That option is no longer available from this path.", shownChoices, showsMatches);
+                choice = verified;
+                if (!choice.IsMenu)
+                {
+                    current = branch;
+                    shownChoices = branch.Choices;
+                    showsMatches = false;
+                    ClearJumpSearch();
+                }
+            }
             if (!choice.IsMenu)
             {
                 if (choice.OptionName == "XUHALT")
@@ -167,8 +207,6 @@ namespace VistaStartup
                     return Page(InboxStatus(readInbox()), shownChoices, showsMatches);
                 return Page(choice.Text + " is currently unavailable.", shownChoices, showsMatches);
             }
-            if (choice.Breadcrumbs.Length > MaxMenuDepth)
-                return Page("This menu is nested too deeply to open.", shownChoices, showsMatches);
             string edge = choice.Edge.ToString(CultureInfo.InvariantCulture);
             string path = choice.ParentPath.Length == 0 ? edge : choice.ParentPath + "," + edge;
             return ChangeBranch(choice.Group, path, choice.Breadcrumbs);
@@ -216,87 +254,135 @@ namespace VistaStartup
         {
             if (prompt.Length == 0 || prompt[0] == '^')
                 return Page("Enter ^ followed by the name or synonym of an option.", shownChoices, showsMatches);
+            if (prompt.Length > MaxJumpQueryLength)
+                return Page("Enter up to 80 characters to find an option.", shownChoices, showsMatches);
+            if (search == null)
+                return Page("VistA option lookup is unavailable.", shownChoices, showsMatches);
 
-            bool browse = prompt == "?";
-            var choices = new List<VistaMenuChoice>();
-            int remaining = MaxJumpMenus;
-            var assigned = new[] { VistaMenuGroup.Primary, VistaMenuGroup.Secondary };
-            if (!FindJumpChoices(assigned, prompt, browse, choices, ref remaining))
-                return JumpLimitReached();
+            var result = ReadJumpPage(prompt, 0);
+            if (result.Error.Length != 0)
+                return Page(result.Error, shownChoices, showsMatches);
 
-            var matches = MatchJumpChoices(choices, prompt);
-            if (browse || matches.Length == 0)
+            if (result.Choices.Length == 0)
+                return Page("No option matches. Enter a menu name or a synonym.");
+            if (prompt != "?" && result.Choices.Length == 1 && result.NextOffset == 0)
             {
-                if (!FindJumpChoices(new[] { VistaMenuGroup.Common }, prompt, browse, choices, ref remaining))
-                    return JumpLimitReached();
-                matches = MatchJumpChoices(choices, prompt);
+                ClearJumpSearch();
+                return OpenChoice(result.Choices[0], revalidate: true);
             }
 
-            return browse ? Page("Reachable VistA options. Choose an option or type a name or synonym.", choices.ToArray(), true)
-                : Resolve(matches);
+            ClearJumpSearch();
+            jumpPrompt = prompt;
+            return ShowJumpPage(result);
         }
 
-        private VistaMenuPage JumpLimitReached()
+        internal VistaMenuPage TurnMatchPage(bool next)
         {
-            return Page("This search reaches too many menus. Start from a submenu or enter the full option name.");
+            if (jumpPrompt == null || (next ? nextJumpOffset == 0 : previousJumpOffsets.Count == 0))
+                return Page("", shownChoices, showsMatches);
+
+            int offset = next ? nextJumpOffset : previousJumpOffsets.Peek();
+            var result = ReadJumpPage(jumpPrompt, offset);
+            if (result.Error.Length != 0)
+                return Page(result.Error, shownChoices, showsMatches);
+            if (result.Choices.Length == 0)
+                return Page("The search results changed. Enter the option name again.");
+
+            if (next)
+                previousJumpOffsets.Push(jumpOffset);
+            else
+                previousJumpOffsets.Pop();
+            jumpOffset = offset;
+            return ShowJumpPage(result);
         }
 
-        private static VistaMenuChoice[] MatchJumpChoices(IEnumerable<VistaMenuChoice> choices, string prompt)
+        private VistaMenuPage ShowJumpPage(JumpResult result)
         {
-            return Matches(choices, prompt).GroupBy(choice => choice.OptionName, StringComparer.OrdinalIgnoreCase)
-                .Select(options => options.First()).ToArray();
+            nextJumpOffset = result.NextOffset;
+            string status = jumpPrompt == "?" ? "Choose a reachable option or type a name or synonym."
+                : "Choose a match or type more of the option name.";
+            return Page(status, result.Choices, matching: true);
         }
 
-        private bool FindJumpChoices(IEnumerable<VistaMenuGroup> groups, string prompt, bool browse,
-            List<VistaMenuChoice> matches, ref int remaining)
+        private void ClearJumpSearch()
         {
-            var pending = new Queue<MenuBranch>();
-            foreach (VistaMenuGroup group in groups)
+            jumpPrompt = null;
+            jumpOffset = 0;
+            nextJumpOffset = 0;
+            previousJumpOffsets.Clear();
+        }
+
+        private sealed class JumpResult
+        {
+            internal string Error = "";
+            internal int NextOffset;
+            internal VistaMenuChoice[] Choices;
+        }
+
+        private JumpResult ReadJumpPage(string prompt, int offset)
+        {
+            var lines = ReadLines(search(prompt, offset));
+            var header = lines[0].Split('|');
+            if (header.Length != 4 || header[0] != "JUMP" || header[1] != "1")
+                throw InvalidResponse();
+            if (header[2] != "OK")
             {
-                var root = TryReadBranch(group, "", new string[0]);
-                if (root != null)
-                    pending.Enqueue(root);
-            }
-
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            while (pending.Count > 0)
-            {
-                var branch = pending.Dequeue();
-                foreach (var choice in branch.Choices)
+                if (lines.Length != 1 || header[3].Length != 0)
+                    throw InvalidResponse();
+                switch (header[2])
                 {
-                    if (choice.Restriction.Length != 0)
-                        continue;
-                    if (!browse && EqualsPrompt(choice.OptionName, prompt))
-                    {
-                        matches.Clear();
-                        matches.Add(choice);
-                        return true;
-                    }
-                    if (browse || Matches(new[] { choice }, prompt).Length != 0)
-                    {
-                        matches.Add(choice);
-                        if (matches.Count > MaxOptionsPerMenu)
-                            return false;
-                    }
-                }
-                foreach (var choice in branch.Choices)
-                {
-                    if (!choice.IsMenu || choice.Restriction.Length != 0 || choice.Breadcrumbs.Length > MaxMenuDepth
-                        || seen.Contains(choice.OptionName))
-                        continue;
-                    if (--remaining < 0)
-                        return false;
-                    string edge = choice.Edge.ToString(CultureInfo.InvariantCulture);
-                    string path = choice.ParentPath.Length == 0 ? edge : choice.ParentPath + "," + edge;
-                    var child = TryReadBranch(choice.Group, path, choice.Breadcrumbs);
-                    if (child != null)
-                    {
-                        seen.Add(choice.OptionName);
-                        pending.Enqueue(child);
-                    }
+                    case "INVALID_QUERY":
+                        return new JumpResult { Error = "Enter a menu name or synonym to look up." };
+                    case "TOO_LARGE":
+                        return new JumpResult { Error = "VistA could not finish this search. Enter a more specific option name." };
+                    case "NO_ACCESS":
+                    case "ERROR":
+                        return new JumpResult { Error = "VistA option lookup is unavailable." };
+                    default:
+                        throw InvalidResponse();
                 }
             }
-            return true;
+
+            int count = lines.Length - 1;
+            int next = 0;
+            if (count > 64 || (header[3].Length != 0
+                && (!ParseIndex(header[3], out next) || count == 0 || next <= offset || next - offset != count)))
+                throw InvalidResponse();
+
+            var choices = new VistaMenuChoice[count];
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int index = 0; index < count; index++)
+            {
+                var row = lines[index + 1].Split('|');
+                if (row.Length < 9 || row[0] != "ITEM")
+                    throw InvalidResponse();
+                VistaMenuGroup group;
+                switch (row[1])
+                {
+                    case "P": group = VistaMenuGroup.Primary; break;
+                    case "S": group = VistaMenuGroup.Secondary; break;
+                    case "C": group = VistaMenuGroup.Common; break;
+                    default: throw InvalidResponse();
+                }
+                string path = row[2];
+                string[] edges = path.Length == 0 ? new string[0] : path.Split(',');
+                string[] trail = row.Skip(8).ToArray();
+                if (path.Length > MaxMenuPathLength || !edges.All(IsPositiveEdge) || trail.Length != edges.Length + 1
+                    || trail.Any(string.IsNullOrWhiteSpace) || !ParseIndex(row[3], out int edge)
+                    || (edge == 0 && (path.Length != 0 || row[4] != "M"))
+                    || row[4].Length != 1 || row[4] == "B" || row[4] == "S"
+                    || string.IsNullOrWhiteSpace(row[6]) || string.IsNullOrWhiteSpace(row[7])
+                    || !seen.Add(row[1] + "|" + path + "|" + row[3]))
+                    throw InvalidResponse();
+                choices[index] = new VistaMenuChoice(edge, row[7], row[5], row[6], "", row[4] == "M",
+                    group, path, trail);
+            }
+            return new JumpResult { Choices = choices, NextOffset = next };
+        }
+
+        private static bool IsPositiveEdge(string value)
+        {
+            return ParseIndex(value, out int edge) && edge > 0 && value[0] != '0';
         }
 
         private VistaMenuPage ChangeBranch(VistaMenuGroup group, string path, string[] ancestors, string status = "")
@@ -319,7 +405,10 @@ namespace VistaStartup
         {
             shownChoices = choices ?? current.Choices;
             showsMatches = matching;
-            return new VistaMenuPage(current.Group, current.Title, status, current.Breadcrumbs, shownChoices, matching, endsSession);
+            if (!matching)
+                ClearJumpSearch();
+            return new VistaMenuPage(current.Group, current.Title, status, current.Breadcrumbs, shownChoices, matching,
+                endsSession, previousJumpOffsets.Count != 0, nextJumpOffset != 0);
         }
 
         private MenuBranch TryReadBranch(VistaMenuGroup group, string path, string[] ancestors)
@@ -330,13 +419,7 @@ namespace VistaStartup
             int offset = 0;
             do
             {
-                string response = read(group, path, offset);
-                if (string.IsNullOrEmpty(response) || response.Length > MaxResponseLength
-                    || response.Any(character => character != '\r' && character != '\n'
-                        && (character < ' ' || character > '~')))
-                    throw InvalidResponse();
-
-                var lines = response.TrimEnd('\r', '\n').Split(new[] { "\r\n" }, StringSplitOptions.None);
+                var lines = ReadLines(read(group, path, offset));
                 var header = lines[0].Split('|');
                 if (header.Length != 5 || header[0] != "MENU" || header[1] != "1")
                     throw InvalidResponse();
@@ -382,6 +465,18 @@ namespace VistaStartup
             } while (offset != 0);
 
             return new MenuBranch { Group = group, Path = path, Breadcrumbs = breadcrumbs, Choices = options.ToArray() };
+        }
+
+        private static string[] ReadLines(string response)
+        {
+            if (string.IsNullOrEmpty(response) || response.Length > MaxResponseLength
+                || response.Any(character => character != '\r' && character != '\n'
+                    && (character < ' ' || character > '~')))
+                throw InvalidResponse();
+            var lines = response.TrimEnd('\r', '\n').Split(new[] { "\r\n" }, StringSplitOptions.None);
+            if (lines.Any(line => line.IndexOf('\r') >= 0 || line.IndexOf('\n') >= 0))
+                throw InvalidResponse();
+            return lines;
         }
 
         private static string InboxStatus(string response)

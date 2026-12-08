@@ -1,6 +1,6 @@
 # Install the VistA menu browsing interface
 
-Use the installed Caché and FileMan tooling as a server administrator on the authorized TOU test instance. The x86 Release build of src/VistA/VistA.csproj opens this interface after native Broker sign-in. Preserve a verified pre-change backup under the project's approved backup procedure. Confirm that ZVCMENU, ZVC MENU READ, and ZVC VISTA WORKSPACE are free in this instance before adding anything.
+Use the installed Caché and FileMan tooling as a server administrator on the authorized TOU test instance. The x86 Release build of src/VistA/VistA.csproj opens this interface after native Broker sign-in. Preserve a verified pre-change backup under the project's approved backup procedure. For a new installation, confirm that the project-owned routines, RPC names, and context are free in this instance.
 
 1. In the TOU namespace, import and compile `src/server/ZVCMENU.mac` as the project-owned routine ZVCMENU. In a TOU programmer session, use the Caché import dialog or check the status from $SYSTEM.OBJ.Load with the source file path and the "ck" flags. Leave the installed Kernel and Broker routines intact. Register only the READ entry point for application use.
 2. Using FileMan, register REMOTE PROCEDURE (#8994) entry `ZVC MENU READ`, tag `READ`, routine `ZVCMENU`, return value type `SINGLE VALUE`. Leave word wrap, global return and debug settings off. Describe its three literal inputs in order as SECTION, PATH and OFFSET. OFFSET starts at 0. This interface is for authenticated application users only.
@@ -9,7 +9,7 @@ Use the installed Caché and FileMan tooling as a server administrator on the au
 
 The RPC uses the authenticated Broker DUZ and accepts no user number. Section P starts at NEW PERSON primary menu, section S at the user's secondary entries, and section C at XUCOMMAND. Nonempty paths contain only menu edge IDs relative to their own root. Invalid or unavailable path steps are denied. The B and S option types remain hidden in the normal list. Executable options keep their Kernel entries. Halt closes the desktop session. New Messages and Responses shows the MailMan IN basket summary, and unmapped options report that they are unavailable. Device-specific options are unavailable in this desktop client because it has no assigned terminal device.
 
-The response is a CRLF-delimited ASCII string. Header is `MENU|1|status|title|nextOffset`. A row is `ITEM|edge|type|synonym|label|state|formalOptionName|reason`. States are OPEN, LEGACY or UNAVAILABLE. Reasons include OUT_OF_ORDER, TIME_RESTRICTED, DEVICE_RESTRICTED, CYCLIC_MENU and DEPTH_LIMIT. Hidden lock failures have no rows. Failure headers use NO_PRIMARY, NO_ACCESS, INVALID_PATH, TOO_LARGE or ERROR with empty title and continuation. OK can have zero rows. An empty nextOffset means complete. Requests have at most twelve positive signed 32-bit path components and pages have at most 64 rows and 8192 bytes. Repeat the request with the returned offset to continue. A menu with an edge outside the wire range or more than 4096 edges is explicitly rejected. Unsupported characters in display text are replaced with spaces for the ANSI Broker DLL.
+The response is a CRLF-delimited ASCII string. Header is `MENU|1|status|title|nextOffset`. A row is `ITEM|edge|type|synonym|label|state|formalOptionName|reason`. States are OPEN, LEGACY or UNAVAILABLE. Reasons include OUT_OF_ORDER, TIME_RESTRICTED, DEVICE_RESTRICTED, CYCLIC_MENU and DEPTH_LIMIT. Hidden lock failures have no rows. Failure headers use NO_PRIMARY, NO_ACCESS, INVALID_PATH, TOO_LARGE or ERROR with empty title and continuation. OK can have zero rows. An empty nextOffset means complete. Path components are positive signed 32-bit edge IDs. The complete comma-delimited path has a 900-byte limit. Pages have at most 64 rows and 8192 bytes. Repeat the request with the returned offset to continue. A menu with an edge outside the wire range or more than 4096 edges is explicitly rejected. Unsupported characters in display text are replaced with spaces for the ANSI Broker DLL.
 
 The routine uses the installed option definitions and read-only portions of XQCHK, XQCHK2, and XQCHK3. It does not invoke the terminal renderer or rebuild the computed menu tree. Retest against Kernel if its patch level changes. Display and selection are separate from workflow authorization. Additional workflows require their own desktop implementation and authorization.
 
@@ -29,7 +29,7 @@ Values in this table are internal codes for set-of-codes fields.
 | DESCRIPTION (#1), RETURN PARAMETER DESCRIPTION (#3) | Current authenticated user's menu metadata. Version 1 protocol above. |
 | OPTION (#19) NAME (#.01), MENU TEXT (#1), TYPE (#4) | ZVC VISTA WORKSPACE, VistA Workspace, B |
 | OPTION LOCK (#3), REVERSE/NEGATIVE LOCK (#3.01), EXIT ACTION (#15), ENTRY ACTION (#20) | Blank. Access comes from the explicit assignments. |
-| OPTION RPC multiple (#320), subfile #19.05 RPC pointer (#.01) | ZVC MENU READ, followed by ZVC MAIL IN SUMMARY when installed |
+| OPTION RPC multiple (#320), subfile #19.05 RPC pointer (#.01) | ZVC MENU READ, ZVC MENU JUMP, then ZVC MAIL IN SUMMARY when installed |
 | Subfile #19.05 RPCKEY (#1), RULES (#2) | Blank |
 | NEW PERSON (#200) SECONDARY MENU OPTIONS (#203), subfile #200.03 pointer (#.01) | ZVC VISTA WORKSPACE on each explicitly approved account only |
 
@@ -38,7 +38,7 @@ REMOTE PROCEDURE INPUT PARAMETER multiple (#2, subfile #8994.02) uses fields #.0
 | Name | Maximum length | Required | Sequence |
 | --- | --- | --- | --- |
 | SECTION | 1 | 1 | 1 |
-| PATH | 131 | 0 | 2 |
+| PATH | 900 | 0 | 2 |
 | OFFSET | 8 | 0 | 3 |
 
 Create the context with no user assignments. Verify the exact new names and initial menu RPC association first, then add the context using normal MenuMan controls only to owner-approved test identities. Record the FileMan identifiers created by this run. If any step fails, leave the context unassigned and clean up only the new records. A Caché routine compile and manual FileMan filing do not form one atomic transaction.
@@ -69,3 +69,14 @@ Expect OK for an active fixture with an available primary menu. Compare only app
 The RPC takes no arguments. It derives the mailbox owner from the Broker session and reads IN basket 1 through `QBSKT^XMXAPIB`. It returns `MAIL|1|OK|<basket name>|<total>|<new>` or one of `NO_ACCESS`, `NO_BASKET`, or `ERROR` with the three data fields empty. Counts are nonnegative signed 32-bit integers. A missing basket is distinct from a basket with zero messages.
 
 To remove the summary, remove only the `ZVC MAIL IN SUMMARY` association, its REMOTE PROCEDURE entry, and the project-owned ZVCMAIL routine. Verify that `ZVC MENU READ` and the account assignments still work.
+
+## Add caret lookup
+
+1. Import and compile `src/server/ZVCJUMP.mac` after installing the current ZVCMENU routine. In an upgrade, change the `PATH` input of `ZVC MENU READ` from 131 to 900.
+2. Create FileMan REMOTE PROCEDURE (#8994) `ZVC MENU JUMP` with tag `SEARCH` and routine `ZVCJUMP`. Use the same single-value, restricted, active, no-wrap, version 1, and no application-proxy settings as the menu RPC.
+3. Add the literal `QUERY` input (max 80, required, sequence 1) and the literal `OFFSET` input (max 8, optional, sequence 2). Associate this RPC with `ZVC VISTA WORKSPACE` alongside the menu reader and MailMan summary.
+4. In the desktop, enter a caret followed by a menu name, a unique prefix, or its synonym. Primary and Secondary take precedence over Common, and exact matches take precedence over prefixes within the same scope. Ambiguous names show clickable matches. Use `^?` to browse reachable choices, Previous matches or Next matches to page through the results, and `^^` to return to the primary menu.
+
+The reply starts with `JUMP|1|OK|<next offset>`. Each row is `ITEM|<P/S/C>|<parent path>|<edge>|<type>|<synonym>|<label>|<option name>|<root title>|<ancestor title>...`. An empty continuation marks the last page. A zero edge represents an authorized group root. An error or size-bound reply contains a status without an offset or rows. The routine validates access along each branch and performs matching before sending any result. Selecting a match verifies the route again before opening it.
+
+To roll back this upgrade, remove the `ZVC MENU JUMP` association and RPC and the ZVCJUMP routine. Restore the previously exported ZVCMENU routine and that version's PATH parameter length from the pre-change ZIP.
