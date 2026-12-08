@@ -163,7 +163,7 @@ namespace VistaStartup
             this.workspaceLayout.RowCount = 7;
             this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
             this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 40F));
-            this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 20F));
+            this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 84F));
             this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 34F));
             this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
             this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
@@ -216,7 +216,7 @@ namespace VistaStartup
 
             this.promptLabel.Dock = System.Windows.Forms.DockStyle.Fill;
             this.promptLabel.Font = new System.Drawing.Font("Segoe UI", 10F, System.Drawing.FontStyle.Bold);
-            this.promptLabel.Margin = new System.Windows.Forms.Padding(0);
+            this.promptLabel.Margin = new System.Windows.Forms.Padding(0, 64, 0, 0);
             this.promptLabel.Name = "promptLabel";
             this.promptLabel.Text = "Select an option";
             this.promptLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;

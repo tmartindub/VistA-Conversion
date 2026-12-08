@@ -13,8 +13,6 @@ namespace VistaStartup
         private readonly Func<int, Task<VistaMenuPage>> breadcrumb;
         private readonly Func<Task<VistaMenuPage>> back;
         private readonly Func<bool, Task<VistaMenuPage>> turnMatchPage;
-        private readonly string selectOptionPrompt;
-        private readonly string selectOptionDescription;
         private VistaMenuPage currentPage;
         private bool requestInProgress;
         private bool sessionEnded;
@@ -22,8 +20,6 @@ namespace VistaStartup
         public VistaMenuForm()
         {
             InitializeComponent();
-            selectOptionPrompt = promptLabel.Text;
-            selectOptionDescription = optionTextBox.AccessibleDescription;
         }
 
         internal VistaMenuForm(VistaMenuPage firstPage, Func<VistaMenuGroup, Task<VistaMenuPage>> openGroup,
@@ -147,7 +143,7 @@ namespace VistaStartup
         {
             if (requestInProgress || currentPage == null)
                 return;
-            if (currentPage.AwaitingSignOutConfirmation || currentPage.ShowsMatches)
+            if (currentPage.ShowsMatches)
                 await NavigateAsync(() => submit(string.Empty));
             else if (optionTextBox.TextLength != 0)
             {
@@ -163,7 +159,7 @@ namespace VistaStartup
         private Task ChooseAsync(int row, int column)
         {
             var choice = ChoiceAt(row, column);
-            if (requestInProgress || sessionEnded || choice == null || currentPage.AwaitingSignOutConfirmation)
+            if (requestInProgress || sessionEnded || choice == null)
                 return Task.CompletedTask;
             if (!string.IsNullOrEmpty(choice.Restriction))
             {
@@ -184,7 +180,7 @@ namespace VistaStartup
 
         private void FocusChoice(int startIndex, int direction)
         {
-            if (requestInProgress || sessionEnded || currentPage == null || currentPage.AwaitingSignOutConfirmation)
+            if (requestInProgress || sessionEnded || currentPage == null)
                 return;
             int count = currentPage.Choices.Count;
             for (int step = 1; step <= count; step++)
@@ -257,17 +253,16 @@ namespace VistaStartup
 
         private void SetNavigationEnabled(bool enabled)
         {
-            bool enableChoices = enabled && currentPage != null && !currentPage.AwaitingSignOutConfirmation;
-            primaryButton.Enabled = enableChoices;
-            secondaryButton.Enabled = enableChoices;
-            commonButton.Enabled = enableChoices;
-            breadcrumbLinks.Enabled = enableChoices;
+            primaryButton.Enabled = enabled;
+            secondaryButton.Enabled = enabled;
+            commonButton.Enabled = enabled;
+            breadcrumbLinks.Enabled = enabled;
             optionTextBox.ReadOnly = !enabled;
             enterButton.Enabled = enabled;
-            clearMatchesLink.Enabled = enableChoices;
-            previousMatchesLink.Enabled = enableChoices;
-            nextMatchesLink.Enabled = enableChoices;
-            optionGrid.Enabled = enableChoices;
+            clearMatchesLink.Enabled = enabled;
+            previousMatchesLink.Enabled = enabled;
+            nextMatchesLink.Enabled = enabled;
+            optionGrid.Enabled = enabled;
         }
 
         private void FocusPrompt()
@@ -280,10 +275,6 @@ namespace VistaStartup
         {
             currentPage = page;
             menuTitleLabel.Text = page.Title;
-            promptLabel.Text = page.AwaitingSignOutConfirmation ? "Sign out of VistA? (Y/N)" : selectOptionPrompt;
-            optionTextBox.AccessibleName = promptLabel.Text;
-            optionTextBox.AccessibleDescription = page.AwaitingSignOutConfirmation
-                ? "Type Y or N, then press Enter. Press Escape to cancel." : selectOptionDescription;
             statusLabel.Text = page.Status;
             matchesLayout.Visible = page.ShowsMatches;
             previousMatchesLink.Visible = page.ShowsMatches && turnMatchPage != null && page.HasPreviousMatches;

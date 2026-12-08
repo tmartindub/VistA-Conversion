@@ -46,7 +46,7 @@ internal static class KernelMenuTests
             DescendsAndReturnsInSecondaryAndCommonGroups,
             BlankEnterBacksUpOneSubmenuAtATime,
             SecondaryAndCommonRootsReturnToPrimary,
-            PrimaryRootRequiresSignOutConfirmation,
+            BlankEnterAtPrimaryEndsSessionDirectly,
             BlankEnterClearsResultsBeforeInterpretingNavigation,
             ListsAvailableGroupsAndClearsMatchesOnEnter,
             OrdinaryLookupPrefersSecondaryBeforeCommon,
@@ -198,13 +198,14 @@ internal static class KernelMenuTests
         Require(grandchild.Title == "Open Orders" && grandchild.CanGoBack, "The nested fixture did not open.");
 
         var parent = navigation.Submit("  ");
-        Require(parent.Title == "Work Orders" && parent.CanGoBack && !parent.AwaitingSignOutConfirmation,
+        Require(parent.Title == "Work Orders" && parent.CanGoBack && !parent.EndsSession,
             "Blank Enter skipped the immediate parent or triggered sign-out.");
 
         var root = navigation.Submit("");
         Require(root.Group == VistaMenuGroup.Primary && root.Title == "Engineering Main Menu" &&
-            !root.CanGoBack && !root.AwaitingSignOutConfirmation && !root.EndsSession,
+            !root.CanGoBack && !root.EndsSession,
             "Blank Enter from the first submenu did not simply return to the primary menu.");
+        Require(navigation.Submit("").EndsSession, "The next blank Enter at Primary did not close the session.");
         Require(requests.SequenceEqual(new[] { "Primary::0", "Primary:1:0", "Primary:1,4:0", "Primary:1:0", "Primary::0" }),
             "Blank Enter did not revisit the authorized parent paths in order.");
     }
@@ -221,57 +222,35 @@ internal static class KernelMenuTests
 
             var entered = navigation.Submit("");
             Require(entered.Group == VistaMenuGroup.Primary && entered.Title == "Engineering Main Menu" &&
-                !entered.AwaitingSignOutConfirmation && !entered.EndsSession,
+                !entered.EndsSession,
                 "Blank Enter from " + group + " did not return to Primary.");
 
             navigation.OpenGroup(group);
             var backed = navigation.Back();
             Require(backed.Group == VistaMenuGroup.Primary && backed.Title == "Engineering Main Menu" &&
-                !backed.AwaitingSignOutConfirmation && !backed.EndsSession,
+                !backed.EndsSession,
                 "Keyboard Back from " + group + " did not return to Primary.");
             Require(requests.SequenceEqual(new[] { group + "::0", "Primary::0", group + "::0", "Primary::0" }),
                 "An alternate root return took an unexpected menu path.");
         }
     }
 
-    private static void PrimaryRootRequiresSignOutConfirmation()
+    private static void BlankEnterAtPrimaryEndsSessionDirectly()
     {
-        var requests = new List<string>();
-        var navigation = Navigation(requests);
-        var root = navigation.OpenGroup(VistaMenuGroup.Primary);
-        var back = navigation.Back();
-        Require(back.Group == root.Group && back.Title == root.Title &&
-            !back.AwaitingSignOutConfirmation && !back.EndsSession,
-            "Keyboard Back at Primary started sign-out confirmation.");
-
-        foreach (string cancellation in new[] { "n", " NO ", "" })
+        foreach (string blank in new[] { "", "   " })
         {
-            var confirmation = navigation.Submit("");
-            Require(confirmation.Group == root.Group && confirmation.Title == root.Title &&
-                confirmation.AwaitingSignOutConfirmation && !confirmation.EndsSession,
-                "Blank Enter at Primary did not ask before signing out.");
+            var requests = new List<string>();
+            var navigation = Navigation(requests);
+            var root = navigation.OpenGroup(VistaMenuGroup.Primary);
 
-            int previousReads = requests.Count;
-            var invalid = navigation.Submit("WO");
-            Require(invalid.Title == root.Title && invalid.AwaitingSignOutConfirmation && !invalid.EndsSession &&
-                !string.IsNullOrWhiteSpace(invalid.Status),
-                "An invalid answer cleared confirmation or opened a menu.");
-            Require(requests.Count == previousReads, "An invalid sign-out answer was sent as a menu request.");
+            var back = navigation.Back();
+            Require(back.Title == root.Title && !back.EndsSession, "Keyboard Back changed the primary root.");
 
-            var cancelled = navigation.Submit(cancellation);
-            Require(cancelled.Group == root.Group && cancelled.Title == root.Title &&
-                !cancelled.AwaitingSignOutConfirmation && !cancelled.EndsSession,
-                "A negative or blank response did not return to the same primary menu.");
-        }
-
-        foreach (string acceptance in new[] { "y", " YES " })
-        {
-            var accepting = Navigation(new List<string>());
-            accepting.OpenGroup(VistaMenuGroup.Primary);
-            Require(accepting.Submit("").AwaitingSignOutConfirmation, "Sign-out started without confirmation.");
-            var accepted = accepting.Submit(acceptance);
-            Require(accepted.EndsSession && !accepted.AwaitingSignOutConfirmation,
-                "An affirmative response did not end the session.");
+            int readsBeforeExit = requests.Count;
+            var exit = navigation.Submit(blank);
+            Require(exit.EndsSession && exit.Group == root.Group && exit.Status.Length == 0,
+                "A single blank submission at Primary did not end the session directly.");
+            Require(requests.Count == readsBeforeExit, "Signing out unexpectedly issued a menu lookup.");
         }
     }
 
@@ -283,14 +262,14 @@ internal static class KernelMenuTests
         Require(navigation.Submit("work").ShowsMatches, "The ambiguous match fixture did not show results.");
         var cleared = navigation.Submit("");
         Require(cleared.Title == primary.Title && !cleared.ShowsMatches &&
-            !cleared.AwaitingSignOutConfirmation && !cleared.EndsSession,
+            !cleared.EndsSession,
             "Clearing ambiguous results at Primary triggered sign-out.");
 
         var submenu = navigation.Submit("WO");
         Require(navigation.Submit("^?").ShowsMatches, "The caret browse fixture did not show results.");
         var restored = navigation.Submit("");
         Require(restored.Title == submenu.Title && restored.Breadcrumbs.SequenceEqual(submenu.Breadcrumbs) &&
-            !restored.ShowsMatches && !restored.AwaitingSignOutConfirmation && !restored.EndsSession,
+            !restored.ShowsMatches && !restored.EndsSession,
             "Clearing caret results left the current submenu or triggered sign-out.");
         Require(requests.Last() == "Primary:1:0", "Clearing results did not restore the same submenu.");
     }

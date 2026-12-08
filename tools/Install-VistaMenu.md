@@ -77,7 +77,7 @@ To remove the summary, remove only the `ZVC MAIL IN SUMMARY` association, its RE
 3. Add the literal `QUERY` input (max 80, required, sequence 1) and the literal `OFFSET` input (max 8, optional, sequence 2). Associate this RPC with `ZVC VISTA WORKSPACE` alongside the menu reader and MailMan summary.
 4. In the desktop, enter a caret followed by a menu name, a unique prefix, or its synonym. Primary and Secondary take precedence over Common, and exact matches take precedence over prefixes within the same scope. Ambiguous names show clickable matches. Use `^?` to browse reachable choices, Previous matches or Next matches to page through the results, and `^^` to return to the primary menu.
 
-The menu opens maximized. Blank Enter clears a match list or goes up one menu level. At the top of Secondary or Common it returns to Primary. At the Primary menu, blank Enter asks whether to sign out. Enter Y to sign out, or enter N or leave the answer blank to stay signed in.
+The menu opens maximized. Blank Enter clears a match list or goes up one menu level. At the top of Secondary or Common it returns to Primary. At the Primary menu, blank Enter signs out and returns to the cover.
 
 The reply starts with `JUMP|1|OK|<next offset>`. Each row is `ITEM|<P/S/C>|<parent path>|<edge>|<type>|<synonym>|<label>|<option name>|<root title>|<ancestor title>...`. An empty continuation marks the last page. A zero edge represents an authorized group root. An error or size-bound reply contains a status without an offset or rows. The routine validates access along each branch and performs matching before sending any result. Selecting a match verifies the route again before opening it.
 
