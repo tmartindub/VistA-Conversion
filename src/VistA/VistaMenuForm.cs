@@ -14,6 +14,7 @@ namespace VistaStartup
         private readonly Func<Task<VistaMenuPage>> back;
         private readonly Func<bool, Task<VistaMenuPage>> turnMatchPage;
         private readonly Func<VistaMailReaderForm> createMailReader;
+        private readonly Func<string, VistaPatientInquiryForm> createPatientInquiry;
         private VistaMenuPage currentPage;
         private bool requestInProgress;
         private bool sessionEnded;
@@ -26,7 +27,8 @@ namespace VistaStartup
         internal VistaMenuForm(VistaMenuPage firstPage, Func<VistaMenuGroup, Task<VistaMenuPage>> openGroup,
             Func<string, Task<VistaMenuPage>> submit, Func<VistaMenuChoice, Task<VistaMenuPage>> select,
             Func<int, Task<VistaMenuPage>> breadcrumb, Func<Task<VistaMenuPage>> back,
-            Func<bool, Task<VistaMenuPage>> turnMatchPage = null, Func<VistaMailReaderForm> createMailReader = null) : this()
+            Func<bool, Task<VistaMenuPage>> turnMatchPage = null, Func<VistaMailReaderForm> createMailReader = null,
+            Func<string, VistaPatientInquiryForm> createPatientInquiry = null) : this()
         {
             this.openGroup = openGroup ?? throw new ArgumentNullException(nameof(openGroup));
             this.submit = submit ?? throw new ArgumentNullException(nameof(submit));
@@ -35,6 +37,7 @@ namespace VistaStartup
             this.back = back ?? throw new ArgumentNullException(nameof(back));
             this.turnMatchPage = turnMatchPage;
             this.createMailReader = createMailReader;
+            this.createPatientInquiry = createPatientInquiry;
             DisplayPage(firstPage ?? throw new ArgumentNullException(nameof(firstPage)));
             SetNavigationEnabled(true);
         }
@@ -218,13 +221,14 @@ namespace VistaStartup
                 }
                 DisplayPage(nextPage);
                 optionTextBox.Clear();
-                if (nextPage.OpensMailReader)
+                if (nextPage.OpensMailReader || nextPage.OpensPatientInquiry)
                 {
-                    if (createMailReader == null)
-                        throw new InvalidOperationException("The MailMan reader is unavailable.");
-                    using (var reader = createMailReader())
+                    using (Form workflow = nextPage.OpensMailReader ? (Form)createMailReader?.Invoke()
+                        : createPatientInquiry?.Invoke(nextPage.PatientInquiryOption))
                     {
-                        if (reader.ShowDialog(this) == DialogResult.Abort)
+                        if (workflow == null)
+                            throw new InvalidOperationException("The VistA workflow is unavailable.");
+                        if (workflow.ShowDialog(this) == DialogResult.Abort)
                             throw new VistaMenuSessionEndedException();
                     }
                 }

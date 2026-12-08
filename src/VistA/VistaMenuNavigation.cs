@@ -17,6 +17,8 @@ namespace VistaStartup
         internal bool ShowsMatches { get; }
         internal bool EndsSession { get; }
         internal bool OpensMailReader { get; }
+        internal string PatientInquiryOption { get; }
+        internal bool OpensPatientInquiry => PatientInquiryOption != null;
         internal bool HasPreviousMatches { get; }
         internal bool HasMoreMatches { get; }
         internal IReadOnlyList<string> Breadcrumbs { get; }
@@ -24,7 +26,8 @@ namespace VistaStartup
 
         internal VistaMenuPage(VistaMenuGroup group, string title, string status,
             IReadOnlyList<string> breadcrumbs, IReadOnlyList<VistaMenuChoice> choices, bool showsMatches, bool endsSession,
-            bool hasPreviousMatches = false, bool hasMoreMatches = false, bool opensMailReader = false)
+            bool hasPreviousMatches = false, bool hasMoreMatches = false, bool opensMailReader = false,
+            string patientInquiryOption = null)
         {
             Group = group;
             Title = title;
@@ -34,6 +37,7 @@ namespace VistaStartup
             ShowsMatches = showsMatches;
             EndsSession = endsSession;
             OpensMailReader = opensMailReader;
+            PatientInquiryOption = patientInquiryOption;
             HasPreviousMatches = hasPreviousMatches;
             HasMoreMatches = hasMoreMatches;
         }
@@ -215,6 +219,8 @@ namespace VistaStartup
                     return Page("", endsSession: true);
                 if (choice.OptionName == "XMREAD")
                     return Page("", shownChoices, showsMatches, opensMailReader: true);
+                if (choice.OptionName == "DG PATIENT INQUIRY" || choice.OptionName == "DENTPAT INQ")
+                    return Page("", shownChoices, showsMatches, patientInquiryOption: choice.OptionName);
                 if (choice.OptionName == "XMNEW" && readInbox != null)
                     return Page(InboxStatus(readInbox()), shownChoices, showsMatches);
                 return Page(choice.Text + " is currently unavailable.", shownChoices, showsMatches);
@@ -413,14 +419,14 @@ namespace VistaStartup
         }
 
         private VistaMenuPage Page(string status, VistaMenuChoice[] choices = null, bool matching = false,
-            bool endsSession = false, bool opensMailReader = false)
+            bool endsSession = false, bool opensMailReader = false, string patientInquiryOption = null)
         {
             shownChoices = choices ?? current.Choices;
             showsMatches = matching;
             if (!matching)
                 ClearJumpSearch();
             return new VistaMenuPage(current.Group, current.Title, status, current.Breadcrumbs, shownChoices, matching,
-                endsSession, previousJumpOffsets.Count != 0, nextJumpOffset != 0, opensMailReader);
+                endsSession, previousJumpOffsets.Count != 0, nextJumpOffset != 0, opensMailReader, patientInquiryOption);
         }
 
         private MenuBranch TryReadBranch(VistaMenuGroup group, string path, string[] ancestors)

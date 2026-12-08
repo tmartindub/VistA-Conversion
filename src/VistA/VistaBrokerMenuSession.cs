@@ -18,6 +18,8 @@ namespace VistaStartup
         private const string ReadInboxProcedure = "ZVC MAIL IN SUMMARY";
         private const string ListInboxProcedure = "ZVC MAIL IN LIST";
         private const string ReadMessageProcedure = "ZVC MAIL READ";
+        private const string SearchPatientsProcedure = "ZVC PATIENT SEARCH";
+        private const string InquirePatientProcedure = "ZVC PATIENT INQUIRE";
         private const int NativeCallDeadlineMilliseconds = 35000;
 
         private readonly BlockingCollection<Action> commands = new BlockingCollection<Action>();
@@ -81,6 +83,14 @@ namespace VistaStartup
             Request(() => MailManReader.ReadMessage(entry, after => CallProcedure(ReadMessageProcedure,
                 entry.Sequence.ToString(CultureInfo.InvariantCulture), entry.Id.ToString(CultureInfo.InvariantCulture),
                 after.ToString(CultureInfo.InvariantCulture))));
+
+        internal Task<PatientSearchResult> SearchPatients(string query, string option) =>
+            Request(() => PatientInquiry.ReadSearch(
+                CallProcedure(SearchPatientsProcedure, PatientInquiry.EncodeQuery(query), option)));
+
+        internal Task<PatientInquiryDetails> InquirePatient(int patientId, string option) =>
+            Request(() => PatientInquiry.ReadDetails(CallProcedure(InquirePatientProcedure,
+                patientId.ToString(CultureInfo.InvariantCulture), option), patientId));
 
         private Task<T> Request<T>(Func<T> command)
         {

@@ -68,6 +68,9 @@ internal static class KernelMenuTests
             HaltEndsTheSession,
             ReadsOnlyTheMailManInboxCounts,
             RejectsInvalidMailManCounts,
+            OpensOnlyTheExactPatientInquiryOption,
+            OpensPatientInquiryFromVerifiedJump,
+            RejectsUnavailableOrChangedPatientInquiry,
             ReadsAllPagesInEdgeOrder,
             RejectsMalformedResponse
         };
@@ -687,6 +690,106 @@ internal static class KernelMenuTests
             return;
         }
         throw new InvalidOperationException("MailMan accepted more new messages than total messages.");
+    }
+
+    private static void OpensOnlyTheExactPatientInquiryOption()
+    {
+        const string registration =
+            "MENU|1|OK|Registration|\r\n" +
+            "ITEM|8|R|PI|Patient Inquiry|LEGACY|DG PATIENT INQUIRY|\r\n" +
+            "ITEM|9|R|PH|Patient Inquiry History|LEGACY|TEST PATIENT INQUIRY HISTORY|\r\n";
+        const string dental =
+            "MENU|1|OK|Dental Menu|\r\n" +
+            "ITEM|1|R|2|Patient Inquiry|LEGACY|DENTPAT INQ|\r\n";
+        var navigation = new VistaMenuNavigation((group, path, offset) =>
+        {
+            if (path.Length != 0)
+                return Denied;
+            if (group == VistaMenuGroup.Primary)
+                return registration;
+            return group == VistaMenuGroup.Secondary ? dental : Denied;
+        });
+        var root = navigation.OpenGroup(VistaMenuGroup.Primary);
+        Require(!root.OpensPatientInquiry, "Displaying the menu opened Patient Inquiry.");
+
+        var typed = navigation.Submit("Patient Inquiry");
+        Require(typed.OpensPatientInquiry && typed.PatientInquiryOption == "DG PATIENT INQUIRY"
+            && !typed.OpensMailReader && !typed.EndsSession && typed.Title == root.Title,
+            "The typed display name did not open Patient Inquiry within the current session.");
+        Require(navigation.Submit("pi").OpensPatientInquiry, "The Patient Inquiry synonym did not open the inquiry.");
+
+        var ambiguous = navigation.Submit("Patient In");
+        Require(ambiguous.ShowsMatches && ambiguous.Choices.Count == 2 && !ambiguous.OpensPatientInquiry,
+            "An ambiguous prefix opened Patient Inquiry before the user chose an option.");
+        Require(navigation.Select(ambiguous.Choices.Single(choice => choice.OptionName == "DG PATIENT INQUIRY"))
+            .OpensPatientInquiry, "Selecting the authorized inquiry from the matches did not open it.");
+
+        var similar = navigation.Submit("Patient Inquiry History");
+        Require(!similar.OpensPatientInquiry && similar.Status == "Patient Inquiry History is currently unavailable.",
+            "A similarly named legacy program opened Patient Inquiry.");
+
+        var dentalMenu = navigation.OpenGroup(VistaMenuGroup.Secondary);
+        Require(!dentalMenu.OpensPatientInquiry, "Displaying the Dental menu opened Patient Inquiry.");
+        var dentalTyped = navigation.Submit("2");
+        Require(dentalTyped.OpensPatientInquiry && dentalTyped.PatientInquiryOption == "DENTPAT INQ",
+            "The Dental mnemonic did not open Patient Inquiry with its exact option name.");
+        var dentalClicked = navigation.Select(dentalMenu.Choices.Single());
+        Require(dentalClicked.OpensPatientInquiry && dentalClicked.PatientInquiryOption == "DENTPAT INQ",
+            "Selecting the Dental card did not preserve its exact option name.");
+    }
+
+    private static void OpensPatientInquiryFromVerifiedJump()
+    {
+        const string registration =
+            "MENU|1|OK|Registration|\r\nITEM|8|R|PI|Patient Inquiry|LEGACY|DG PATIENT INQUIRY|\r\n";
+        const string inquiryJump =
+            "JUMP|1|OK|\r\nITEM|P|1|8|R|PI|Patient Inquiry|DG PATIENT INQUIRY|Engineering Main Menu|Registration";
+        var requests = new List<string>();
+        var navigation = new VistaMenuNavigation((group, path, offset) =>
+        {
+            requests.Add(group + ":" + path);
+            return path.Length == 0 ? PrimaryMenu : path == "1" ? registration : Denied;
+        }, search: (query, offset) =>
+        {
+            Require(query == "Patient Inquiry" && offset == 0, "The parent lookup received a different search.");
+            return inquiryJump;
+        });
+        navigation.OpenGroup(VistaMenuGroup.Primary);
+        var opened = navigation.Submit("^Patient Inquiry");
+        Require(opened.OpensPatientInquiry && opened.Title == "Registration" && !opened.ShowsMatches,
+            "The verified Patient Inquiry jump did not open the inquiry from its parent menu.");
+        Require(requests.SequenceEqual(new[] { "Primary:", "Primary:1" }),
+            "The jump did not revalidate the inquiry's parent and edge.");
+    }
+
+    private static void RejectsUnavailableOrChangedPatientInquiry()
+    {
+        const string header = "MENU|1|OK|Registration|\r\n";
+        const string restricted =
+            "ITEM|8|R|PI|Patient Inquiry|UNAVAILABLE|DG PATIENT INQUIRY|OUT_OF_ORDER\r\n";
+        var direct = new VistaMenuNavigation((group, path, offset) => header + restricted);
+        var menu = direct.OpenGroup(VistaMenuGroup.Primary);
+        Require(!direct.Submit("PI").OpensPatientInquiry && !direct.Select(menu.Choices.Single()).OpensPatientInquiry,
+            "A restricted Patient Inquiry opened from the menu.");
+
+        const string inquiryJump =
+            "JUMP|1|OK|\r\nITEM|P|1|8|R|PI|Patient Inquiry|DG PATIENT INQUIRY|Engineering Main Menu|Registration";
+        foreach (string refreshed in new[]
+        {
+            Denied,
+            header + restricted,
+            header + "ITEM|8|R|PI|Patient Inquiry|LEGACY|TEST PATIENT INQUIRY HISTORY|\r\n",
+            header + "ITEM|9|R|PI|Patient Inquiry|LEGACY|DG PATIENT INQUIRY|\r\n"
+        })
+        {
+            var navigation = new VistaMenuNavigation((group, path, offset) =>
+                path.Length == 0 ? PrimaryMenu : refreshed, search: (query, offset) => inquiryJump);
+            var root = navigation.OpenGroup(VistaMenuGroup.Primary);
+            var rejected = navigation.Submit("^Patient Inquiry");
+            Require(!rejected.OpensPatientInquiry && rejected.Title == root.Title &&
+                !string.IsNullOrWhiteSpace(rejected.Status),
+                "A denied, restricted, renamed, or moved inquiry started from a stale jump.");
+        }
     }
 
     private static void ReadsAllPagesInEdgeOrder()

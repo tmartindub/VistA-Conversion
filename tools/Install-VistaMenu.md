@@ -92,3 +92,13 @@ To roll back this upgrade, remove the `ZVC MENU JUMP` association and RPC and th
 The server derives the mailbox from the signed-in Broker user. It checks access to XMREAD and verifies the current IN-basket entry on each body page. MailMan supplies the header and original text. The RPC returns bounded, versioned pages with UTF-8 Base64 text fields. The form renders those fields as literal text.
 
 To roll back, remove the two RML RPC associations, the corresponding FileMan REMOTE PROCEDURE entries, and the project-owned ZVCREAD routine. The preceding menu and IN-summary associations remain available.
+
+## Add Patient Inquiry
+
+1. Load and compile `src/server/ZVCPAT.mac` after installing ZVCMENU and ZVCJUMP. In REMOTE PROCEDURE (#8994), create `ZVC PATIENT SEARCH` with tag `SEARCH` and `ZVC PATIENT INQUIRE` with tag `DETAIL`, both under routine ZVCPAT. Use restricted, active, single-value, version 1 RPCs with no word wrap or application proxy.
+2. Set a required literal input at sequence 1 for each RPC. Use `WIRE` (maximum length 428) for search and `ID` (maximum length 10) for inquiry. Add a literal `OPTION` at sequence 2 (maximum length 18, optional for older builds) to both RPCs and associate them with the existing `ZVC VISTA WORKSPACE` context. Keep the existing user and menu assignments.
+3. As an approved test user with Kernel access, enter `^DG PATIENT INQUIRY` from the menu. Enter `?` to read the installed FileMan Patient Name help. Enter `??` to browse eligible patients by name, and use Next and Previous to turn pages. To narrow the list, type part of an approved dummy patient's name and press Enter. Press Down or Tab to reach the matching patients and Enter to open the selected record. Close Patient Inquiry and confirm that the menu option box regains focus. Repeat from the **Patient Inquiry** choice in the Dental menu, whose formal option name is `DENTPAT INQ`. Verify that a workspace user without the corresponding Kernel option receives no patient data from either RPC.
+
+Search accepts a UTF-8 Base64 name prefix of 2 to 80 characters and returns up to 20 matches with name and date of birth. Inquiry checks the exact selected identifier and adds sex. The RPCs check the active Broker user, a currently available Kernel route for the selected Registration or Dental option, the FileMan screen, and the installed Registration restrictions. This workflow supports ordinary records and omits merged and restricted records. All fields in the desktop inquiry are read-only.
+
+To roll back, remove these two associations and REMOTE PROCEDURE entries, then remove the project-owned ZVCPAT routine. Verify that the menu and MailMan RPC associations still work.

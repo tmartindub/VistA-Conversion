@@ -116,7 +116,9 @@ namespace VistaStartup
 
                         using (var form = new VistaMenuForm(session.FirstPage, session.OpenGroup, session.Submit,
                             session.Select, session.Breadcrumb, session.Back, session.TurnMatchPage,
-                            () => new VistaMailReaderForm(session.ListMail, session.ReadMail)))
+                            () => new VistaMailReaderForm(session.ListMail, session.ReadMail),
+                            option => new VistaPatientInquiryForm(query => session.SearchPatients(query, option),
+                                id => session.InquirePatient(id, option))))
                         {
                             form.Shown += (sender, e) => menuReady.Set();
                             Application.Run(form);
