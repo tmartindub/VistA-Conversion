@@ -5,7 +5,7 @@ using System.Text;
 
 namespace TouPatientPilot
 {
-    internal enum LookupState { Found, NoMatch, MultipleMatches, NotConnected, ContextDenied, UnexpectedResponse }
+    internal enum LookupState { Found, NoMatch, MultipleMatches, NotConnected, ContextDenied, UnexpectedResponse, WorkerFailed, DeadlineExceeded, Cancelled, Busy }
 
     internal sealed class LookupResult
     {
@@ -38,7 +38,7 @@ namespace TouPatientPilot
         [DllImport(Dll, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
         private static extern void RpcbCall(IntPtr broker, [Out] byte[] result);
 
-        internal static LookupResult FindPatient(string approvedName)
+        internal static LookupResult FindPatient(string approvedName, Action connected)
         {
             IntPtr broker = RpcbCreate();
             if (broker == IntPtr.Zero)
@@ -53,6 +53,7 @@ namespace TouPatientPilot
                 RpcbPropGet(broker, "Connected", result);
                 if (ReadBuffer(result) != "1")
                     return new LookupResult(LookupState.NotConnected);
+                connected();
                 if (!RpcbCreateContext(broker, "OR CPRS GUI CHART"))
                     return new LookupResult(LookupState.ContextDenied);
 
@@ -74,6 +75,8 @@ namespace TouPatientPilot
 
         internal static LookupResult Parse(string response, string exactName)
         {
+            if (string.IsNullOrWhiteSpace(response))
+                return new LookupResult(LookupState.UnexpectedResponse);
             string matchedPatient = "";
             foreach (var line in response.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {

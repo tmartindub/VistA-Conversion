@@ -6,9 +6,9 @@ The project replaces selected VistA user interfaces through the existing RPC Bro
 
 ## Current baseline
 
-The initial repository preserves the previously tested pilot source without program changes. Earlier live date conversion and exact synthetic-patient lookup succeeded. The new development copy has been checked against the original files but has not been rebuilt or tested live during setup.
+Earlier live date conversion and exact synthetic-patient lookup succeeded in the original pilot. The development copy now builds successfully as x86 Release with zero warnings and errors. The parser checks and ten offline supervision scenarios passed on December 7, 2026. The updated worker architecture has not been tested against a live Broker.
 
-The current pilot makes synchronous native Broker calls. Responsiveness, process supervision, deadlines, and cancellation still require work before further interactive testing. Do not launch an unguarded live lookup as a routine verification step.
+The form runs each native Broker operation in a separate x86 process. A designer-managed timer polls progress while the form remains responsive. Cancel, form close, a 90-second total deadline, and an 18-second deadline after successful sign-in stop only the owned worker. The two deadlines are editable as LookupTimeoutMilliseconds and ConnectedTimeoutMilliseconds in the form Properties panel; the polling interval is editable on lookupTimer. A result is displayed only after the worker exits and its output completes. Process-wide guards prevent duplicate application windows and concurrent Broker operations. The worker also has its own total deadline if its parent exits unexpectedly. No operation or authentication is retried automatically.
 
 ## Local setup
 
@@ -23,7 +23,7 @@ The DLL is not included in Git. Redistribution terms have not been reviewed. Cre
 ## Project organization
 
 - src/PatientPilot: preserved C# project, form, and Broker adapter.
-- tests: reserved for future approved tests; the existing parser self-test remains in Program.cs.
+- tests: offline supervision test project, using the same form and Broker parser source with synthetic worker processes. The original parser self-test remains in Program.cs.
 - bin and dcu: standard project output directories; dcu is unused by this C# project.
 - docs/guides, docs/pdf, and help: reserved for requested guides and help.
 - export and samples: local evidence and approved synthetic samples.
@@ -32,3 +32,13 @@ The DLL is not included in Git. Redistribution terms have not been reviewed. Cre
 For this project, development is on E: and pre-change ZIP backups are on H:. Allow H: up to 60 seconds to wake up. Local evidence and the historical handoff are excluded from Git. The historical handoff is reference material; subsequent owner instructions govern permissions and project locations.
 
 Git tracks source and project structure. Both public and private GitHub repositories back up the same reviewed source history. Vendor binaries, credentials, database files, generated outputs, and lookup evidence must remain outside that history.
+
+## Validation and remaining live checks
+
+Run the built pilot with --self-test to execute only its parser checks. Empty or whitespace-only responses are treated as unexpected responses, not evidence of an absent patient.
+
+Build tests/LookupSupervisionTests.csproj as x86 Release and run its executable for offline form supervision checks. Its output deliberately excludes Bapi32.dll. It checks successful and absent results, malformed output, worker failure, an empty worker response, total and post-sign-in deadlines, a result followed by a stalled worker, Cancel, close, UI message processing while busy, and rejection of repeated starts. Test evidence stays local and is excluded from Git.
+
+Ordinary pilot startup opens the form without starting a lookup. The former --lookup auto-start switch has been removed; unknown arguments exit without connecting. The internal --broker-worker mode performs only the fixed synthetic lookup and is supervised by the form during ordinary use.
+
+A supervised live sign-in, native sign-in cancellation, actual authorization denials, and legacy-screen parity still need validation. Native DLL errors currently share the worker-failure or unexpected-response states; they are not yet classified as individual server errors. No live lookup was run while implementing or testing this hardening.

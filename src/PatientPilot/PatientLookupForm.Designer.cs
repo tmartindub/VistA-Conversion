@@ -10,6 +10,8 @@ namespace TouPatientPilot
         private System.Windows.Forms.TextBox patientIdTextBox;
         private System.Windows.Forms.Label statusLabel;
         private System.Windows.Forms.Button lookupButton;
+        private System.Windows.Forms.Button cancelButton;
+        private System.Windows.Forms.Timer lookupTimer;
 
         private void InitializeComponent()
         {
@@ -21,6 +23,8 @@ namespace TouPatientPilot
             this.patientIdTextBox = new System.Windows.Forms.TextBox();
             this.statusLabel = new System.Windows.Forms.Label();
             this.lookupButton = new System.Windows.Forms.Button();
+            this.cancelButton = new System.Windows.Forms.Button();
+            this.lookupTimer = new System.Windows.Forms.Timer();
             this.layout.SuspendLayout();
             this.SuspendLayout();
             this.layout.ColumnCount = 2;
@@ -43,6 +47,7 @@ namespace TouPatientPilot
             this.layout.Controls.Add(this.statusLabel, 0, 3);
             this.layout.SetColumnSpan(this.statusLabel, 2);
             this.layout.Controls.Add(this.lookupButton, 1, 4);
+            this.layout.Controls.Add(this.cancelButton, 0, 4);
             this.titleLabel.Dock = System.Windows.Forms.DockStyle.Fill;
             this.titleLabel.Font = new System.Drawing.Font("Segoe UI", 16F, System.Drawing.FontStyle.Bold);
             this.titleLabel.ForeColor = System.Drawing.Color.FromArgb(20, 74, 117);
@@ -75,6 +80,18 @@ namespace TouPatientPilot
             this.lookupButton.TabIndex = 2;
             this.lookupButton.UseVisualStyleBackColor = false;
             this.lookupButton.Click += new System.EventHandler(this.LookupButton_Click);
+            this.cancelButton.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.cancelButton.Name = "cancelButton";
+            this.cancelButton.Size = new System.Drawing.Size(110, 36);
+            this.cancelButton.Text = "&Cancel";
+            this.cancelButton.AccessibleName = "Cancel lookup";
+            this.cancelButton.Enabled = false;
+            this.cancelButton.TabIndex = 3;
+            this.cancelButton.Click += new System.EventHandler(this.CancelButton_Click);
+            this.lookupTimer.Interval = 100;
+            this.lookupTimer.Tick += new System.EventHandler(this.LookupTimer_Tick);
+            this.LookupTimeoutMilliseconds = 90000;
+            this.ConnectedTimeoutMilliseconds = 18000;
             this.AcceptButton = this.lookupButton;
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.ClientSize = new System.Drawing.Size(510, 282);
@@ -83,7 +100,7 @@ namespace TouPatientPilot
             this.MinimumSize = new System.Drawing.Size(470, 310);
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
             this.Text = "TOU | VistA Patient Lookup";
-            this.Shown += new System.EventHandler(this.PatientLookupForm_Shown);
+            this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.PatientLookupForm_FormClosing);
             this.layout.ResumeLayout(false);
             this.layout.PerformLayout();
             this.ResumeLayout(false);
