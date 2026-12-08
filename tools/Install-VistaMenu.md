@@ -1,11 +1,11 @@
 # Install the VistA menu browsing interface
 
-Use the installed Caché and FileMan tooling as a server administrator on the authorized TOU test instance. The x86 Release build of src/VistA/VistA.csproj opens this interface after native Broker sign-in. Preserve a verified pre-change backup under the project's approved backup procedure. For a new installation, confirm that the project-owned routines, RPC names, and context are free in this instance.
+Use the installed Caché and FileMan tooling as a server administrator on the authorized TOU test instance. The x86 Release build of src/VistA/VistA.csproj opens this interface after the desktop signs in through the VistA RPC Broker. Preserve a verified pre-change backup under the project's approved backup procedure. For a new installation, confirm that the project-owned routines, RPC names, and context are free in this instance.
 
 1. In the TOU namespace, import and compile `src/server/ZVCMENU.mac` as the project-owned routine ZVCMENU. In a TOU programmer session, use the Caché import dialog or check the status from $SYSTEM.OBJ.Load with the source file path and the "ck" flags. Leave the installed Kernel and Broker routines intact. Register only the READ entry point for application use.
 2. Using FileMan, register REMOTE PROCEDURE (#8994) entry `ZVC MENU READ`, tag `READ`, routine `ZVCMENU`, return value type `SINGLE VALUE`. Leave word wrap, global return and debug settings off. Describe its three literal inputs in order as SECTION, PATH and OFFSET. OFFSET starts at 0. This interface is for authenticated application users only.
 3. Using Menu Management, create OPTION (#19) entry `ZVC VISTA WORKSPACE` of type Broker (Client/Server). Add `ZVC MENU READ` to its RPC multiple. The MailMan summary below uses the same context. Leave entry and exit actions empty. Follow normal MenuMan authorization and place this application context in Secondary Menu Options for only the explicitly approved test accounts. This type B option is hidden from normal terminal menu listing. It grants the app's registered RPCs. Terminal menu and key assignments are managed independently. Do not attach the option to a shared menu tree or the existing CPRS context.
-4. Confirm the context and list call under the approved ordinary operator identities through the standard Broker sign-in. Compare the primary title, actual direct children, ordering, synonyms, and enabled or unavailable states against the same identities' authorized terminal menus. Check an unassigned identity cannot open the context. Do not grant keys or broader context just to make a test pass.
+4. Confirm the context and list call under the approved ordinary operator identities through the desktop sign-in. Compare the primary title, actual direct children, ordering, synonyms, and enabled or unavailable states against the same identities' authorized terminal menus. Check an unassigned identity cannot open the context. Do not grant keys or broader context just to make a test pass.
 
 The RPC uses the authenticated Broker DUZ and accepts no user number. Section P starts at NEW PERSON primary menu, section S at the user's secondary entries, and section C at XUCOMMAND. Nonempty paths contain only menu edge IDs relative to their own root. Invalid or unavailable path steps are denied. The B and S option types remain hidden in the normal list. Executable options keep their Kernel entries. Halt closes the desktop session. New Messages and Responses shows the MailMan IN basket summary. List File Attributes and Kernel Time and Help use the existing Broker sign-in. Other unmapped and device-specific options remain unavailable in the desktop.
 
@@ -14,6 +14,32 @@ The response is a CRLF-delimited ASCII string. Header is `MENU|1|status|title|ne
 The routine uses the installed option definitions and read-only portions of XQCHK, XQCHK2, and XQCHK3. It does not invoke the terminal renderer or rebuild the computed menu tree. Retest against Kernel if its patch level changes. Display and selection are separate from workflow authorization. Additional workflows require their own desktop implementation and authorization.
 
 To roll back, remove only the new context from the authorized test accounts, remove its RPC association and newly added FileMan records, and remove only ZVCMENU after confirming no dependents. Verify pre-existing menu and key assignments remain intact. Retain the backup and use the installation audit record to resolve any unrelated local changes.
+
+## Use the desktop sign-in
+
+Deploy the x86 Release executable together with VistaBroker32.dll and the unchanged stock Bapi32.dll from the same verified release. It is based on VA RPC Broker Patch 73 with legacy sign-in dialogs disabled for this desktop client. The Broker authenticates the user's existing Access and Verify codes. On success, the desktop opens the ZVC VISTA WORKSPACE context and loads that user's authorized primary menu on the same authenticated session.
+
+1. From the cover, select **Sign in to VistA** or press Enter. The Access Code field has focus.
+2. Type the Access Code, press Tab, type the Verify Code, and press Enter or select **Sign in**. Both fields mask what you type. The desktop handles the codes in memory for the attempt and excludes them from command-line arguments, configuration files, and logs. The Verify Code field clears on submission. Both fields clear when the sign-in form closes.
+3. Sign-in errors appear in the form. If VistA rejects the codes, the form returns focus to Verify Code for another attempt. If Kernel requires a Verify Code change or division selection, the form reports the requirement and leaves the menu closed. Those steps require the site's approved sign-in workflow outside this form.
+4. Press Esc or select **Cancel** to abandon the attempt and return to the cover.
+
+Verify on the approved TOU instance. Confirm that Enter submits, Tab moves between the masked fields, and Esc returns to the cover with no menu open. For an approved account with workspace access, compare the primary menu with the same account's authorized Kernel menu and confirm that the workspace opens after a single sign-in. Where pre-existing approved test accounts exercise rejected codes, required Verify Code changes, or division selection, check the corresponding inline message and confirm that no Broker dialog or workspace opens.
+
+### Rebuild the Windows Broker DLL
+
+The x86 desktop uses its own `VistaBroker32.dll`. The build uses the VA-linked [RPC Broker Patch 73 source archive](https://foia-vista.worldvista.org/Patches_By_Application/XWB-RPC%20BROKER/XWB_1_1_P73_scrubbed.zip) (SHA-256 `44B261A8E46470380E7CD75C0A8A3B245F2CACA8A6CD8382F21BBE129C5DC38A`) and `PKI/wcrypt2.pas` from the [Kernel PKI source archive](https://foia-vista.worldvista.org/Patches_By_Application/XU-KERNEL/XU_8_0_P639_scrubbed.zip) (SHA-256 `0ACB133607195175F7E1B4400131C6D0EC08A592366B483A5790C5DE50D46834`).
+
+1. Extract the two verified source archives in a short disposable path. Copy the PKI unit to `BDK32/Source/wcrypt2.pas`. Apply [VistaBroker-Patch73.patch](../source%20distributions/VistaBroker-Patch73.patch) from the directory containing `BDK32`.
+2. From a RAD Studio 37 Win32 command prompt, enter `BDK32\Bapi32_73` and build the DLL.
+
+```bat
+dcc32 -B -Q "-U..\Source;%BDS%\lib\win32\release" "-I..\Source" "-R..\Source" "-NSWinapi;System;System.Win;Vcl;Vcl.Imaging;Vcl.Samples;Data;Data.Win;Xml;Xml.Win;Web;Soap;Soap.Win;Datasnap" Bapi32_73.dpr
+```
+
+3. Copy the resulting `Bapi32_73.dll` to `src\VistA\VistaBroker32.dll` before building VistA. Verify that the x86 release includes the rebuilt DLL and the unchanged stock `Bapi32.dll` from `src\PatientPilot`. The stock DLL SHA-256 is `BE4EDCEE66629E07E28C9E8FBCFA71EE8172F567C07E620B19598421F3E892C4`.
+
+The patch reports failed Access/Verify authentication through the existing Broker error path, respects the application's division-prompt setting, and adjusts eight older WinCrypt declarations to compile with the current Delphi Win32 compiler. The patched client delegates the wire encoding to the original Broker DLL for compatibility with the installed TOU listener. The normal RPC authentication and context checks remain in the installed Kernel.
 
 ## Exact installed FileMan fields
 

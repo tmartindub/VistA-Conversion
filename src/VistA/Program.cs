@@ -16,6 +16,9 @@ namespace VistaStartup
         BrokerFailure = 3,
         MenuUnavailable = 4,
         SessionEnded = 5,
+        InvalidCodes = 6,
+        VerifyCodeChangeRequired = 7,
+        DivisionRequired = 8,
         TimedOut = 124
     }
 
@@ -103,48 +106,66 @@ namespace VistaStartup
                 if (!firstOperation)
                     return SignInOutcome.Busy;
 
+                VistaBrokerMenuSession session = null;
+                bool canceled = false;
                 try
                 {
-                    if (menuReady != null)
-                        InitializeForms();
+                    InitializeForms();
 
-                    using (var session = new VistaBrokerMenuSession(address, port, timeout, menuReady == null))
+                    using (var signIn = new VistaSignInForm(async (accessCode, verifyCode) =>
                     {
-                        var outcome = session.Startup.GetAwaiter().GetResult();
-                        if (outcome != SignInOutcome.SignedIn || menuReady == null)
-                            return outcome;
-
-                        using (var form = new VistaMenuForm(session.FirstPage, session.OpenGroup, session.Submit,
-                            session.Select, session.Breadcrumb, session.Back, session.TurnMatchPage, option =>
-                            {
-                                switch (option)
-                                {
-                                    case "XMREAD": return new VistaMailReaderForm(session.ListMail, session.ReadMail);
-                                    case "XMSEND": return new VistaMailComposeForm(session.FindMailRecipients, session.SendMail);
-                                    case "XMBASKLIST":
-                                        return new VistaOptionReportForm("Mailbox Contents List", "Basket name (blank for all, ? for names)",
-                                            session.ReadMailboxContents);
-                                    case "XMSEARCH":
-                                        return new VistaOptionReportForm("Query/Search for Messages", "Subject prefix or #message ID",
-                                            session.SearchMail);
-                                    case "XUINQUIRE":
-                                        return new VistaOptionReportForm("Option Function Inquiry", "Formal option name",
-                                            session.InquireOption);
-                                    case "DG PATIENT INQUIRY":
-                                    case "DENTPAT INQ":
-                                    case "GMRA PRINT-ACTIVE LISTING":
-                                        return new VistaPatientInquiryForm(query => session.SearchPatients(query, option),
-                                            id => session.InquirePatient(id, option),
-                                            option == "GMRA PRINT-ACTIVE LISTING" ? "Active Listing of Patient Reactions" : null);
-                                    default: return null;
-                                }
-                            }, session.SearchFileAttributes, session.ReadFileAttributes, session.ReadKernelInformation))
+                        session = new VistaBrokerMenuSession(address, port, timeout, menuReady == null, accessCode, verifyCode);
+                        accessCode = null;
+                        verifyCode = null;
+                        SignInOutcome outcome = await session.Startup;
+                        if (outcome == SignInOutcome.SignedIn)
+                            return string.Empty;
+                        session.Dispose();
+                        session = null;
+                        return SignInMessage(outcome);
+                    }))
+                    {
+                        if (signIn.ShowDialog() != DialogResult.OK)
                         {
-                            form.Shown += (sender, e) => menuReady.Set();
-                            Application.Run(form);
+                            canceled = true;
+                            return SignInOutcome.Incomplete;
                         }
-                        return SignInOutcome.SignedIn;
                     }
+                    if (session == null)
+                        return SignInOutcome.BrokerFailure;
+                    if (menuReady == null)
+                        return SignInOutcome.SignedIn;
+
+                    using (var form = new VistaMenuForm(session.FirstPage, session.OpenGroup, session.Submit,
+                        session.Select, session.Breadcrumb, session.Back, session.TurnMatchPage, option =>
+                        {
+                            switch (option)
+                            {
+                                case "XMREAD": return new VistaMailReaderForm(session.ListMail, session.ReadMail);
+                                case "XMSEND": return new VistaMailComposeForm(session.FindMailRecipients, session.SendMail);
+                                case "XMBASKLIST":
+                                    return new VistaOptionReportForm("Mailbox Contents List", "Basket name (blank for all, ? for names)",
+                                        session.ReadMailboxContents);
+                                case "XMSEARCH":
+                                    return new VistaOptionReportForm("Query/Search for Messages", "Subject prefix or #message ID",
+                                        session.SearchMail);
+                                case "XUINQUIRE":
+                                    return new VistaOptionReportForm("Option Function Inquiry", "Formal option name",
+                                        session.InquireOption);
+                                case "DG PATIENT INQUIRY":
+                                case "DENTPAT INQ":
+                                case "GMRA PRINT-ACTIVE LISTING":
+                                    return new VistaPatientInquiryForm(query => session.SearchPatients(query, option),
+                                        id => session.InquirePatient(id, option),
+                                        option == "GMRA PRINT-ACTIVE LISTING" ? "Active Listing of Patient Reactions" : null);
+                                default: return null;
+                            }
+                        }, session.SearchFileAttributes, session.ReadFileAttributes, session.ReadKernelInformation))
+                    {
+                        form.Shown += (sender, e) => menuReady.Set();
+                        Application.Run(form);
+                    }
+                    return SignInOutcome.SignedIn;
                 }
                 catch (Exception)
                 {
@@ -152,8 +173,29 @@ namespace VistaStartup
                 }
                 finally
                 {
+                    // A canceled native call may still be waiting on the Broker.
+                    // Let the isolated worker exit instead of blocking the UI on that call.
+                    if (!canceled && session != null && session.Startup.IsCompleted)
+                        session.Dispose();
                     operation.ReleaseMutex();
                 }
+            }
+        }
+
+        private static string SignInMessage(SignInOutcome outcome)
+        {
+            switch (outcome)
+            {
+                case SignInOutcome.InvalidCodes:
+                    return "VistA did not accept the Access and Verify codes.";
+                case SignInOutcome.VerifyCodeChangeRequired:
+                    return "Kernel requires a Verify Code change before you can sign in.";
+                case SignInOutcome.DivisionRequired:
+                    return "VistA requires a division before it can open your menu.";
+                case SignInOutcome.MenuUnavailable:
+                    return "VistA accepted the codes but could not open your primary menu.";
+                default:
+                    return "VistA could not connect to the Broker. Try again.";
             }
         }
     }

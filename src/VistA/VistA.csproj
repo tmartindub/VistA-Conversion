@@ -31,6 +31,12 @@
       <DependentUpon>VistaKernelInformationControl.cs</DependentUpon>
     </Compile>
     <Compile Include="VistaBrokerMenuSession.cs" />
+    <Compile Include="VistaSignInForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="VistaSignInForm.Designer.cs">
+      <DependentUpon>VistaSignInForm.cs</DependentUpon>
+    </Compile>
     <Compile Include="MailManReader.cs" />
     <Compile Include="MailManCompose.cs" />
     <Compile Include="VistaMailComposeForm.cs">
@@ -75,6 +81,9 @@
       <DependentUpon>StartupCoverForm.cs</DependentUpon>
       <LogicalName>VistaStartup.StartupCoverForm.resources</LogicalName>
     </EmbeddedResource>
+    <None Include="VistaBroker32.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Include="..\PatientPilot\Bapi32.dll">
       <Link>Bapi32.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

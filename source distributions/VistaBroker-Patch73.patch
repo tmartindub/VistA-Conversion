@@ -1,0 +1,168 @@
+diff --git a/BDK32/Source/Trpcb.pas b/BDK32/Source/Trpcb.pas
+--- a/BDK32/Source/Trpcb.pas
++++ b/BDK32/Source/Trpcb.pas
+@@ -1502,4 +1502,7 @@
+       if not blnSignedOn then // Fail over to SSOi
+       begin
++        // Return failed explicit Access/Verify sign-in to the calling application.
++        if ConnectingBroker.LogIn.Mode = lmAVCodes then
++          TXWBWinsock(ConnectingBroker.XWBWinsock).NetError('', XWB_BadSignOn);
+         ConnectingBroker.KernelLogIn := True;
+         ConnectingBroker.LogIn.Mode := lmSSOi;
+diff --git a/BDK32/Source/RpcSLogin.pas b/BDK32/Source/RpcSLogin.pas
+--- a/BDK32/Source/RpcSLogin.pas
++++ b/BDK32/Source/RpcSLogin.pas
+@@ -79,5 +79,4 @@
+       begin
+         LogIn.DUZ := Results[0];
+-        LogIn.PromptDivision := True;
+         Result := True;
+       end
+diff --git a/BDK32/Source/XWBHash.pas b/BDK32/Source/XWBHash.pas
+--- a/BDK32/Source/XWBHash.pas
++++ b/BDK32/Source/XWBHash.pas
+@@ -85,30 +85,96 @@
+ 
+ uses
+-  {VA}
+-  MFunStr {for Translate function};
++  Winapi.Windows;
++
++type
++  TStockCodec = procedure(Input, Output: PAnsiChar); stdcall;
++
++function GetBrokerModuleHandle(Flags: DWORD; Address: Pointer; out Module: HMODULE): BOOL; stdcall;
++  external 'kernel32.dll' name 'GetModuleHandleExW';
++
++function ModulePath(Module: HMODULE): string;
++var
++  Count: DWORD;
++begin
++  SetLength(Result, 32768);
++  Count := GetModuleFileNameW(Module, PWideChar(Result), Length(Result));
++  if (Count = 0) or (Count >= DWORD(Length(Result))) then
++    raise Exception.Create('Unable to locate the VistA Broker codec module.');
++  SetLength(Result, Count);
++end;
++
++function StockTransform(const Text: string; Encode: Boolean): string;
++const
++  MaxInputBytes = 32768;
++  ModuleFromAddress = $00000004;
++  ModuleUnchangedReference = $00000002;
++  SearchCodecDirectory = $00000100;
++  SearchWindowsSystem32 = $00000800;
++var
++  StockPath: string;
++  Input, Output: AnsiString;
++  OwnModule, StockModule: HMODULE;
++  StockCodec: TStockCodec;
++  Index: Integer;
++begin
++  StockModule := 0;
++  try
++    if (Length(Text) > MaxInputBytes) or (Pos(#0, Text) > 0) then
++      raise EConvertError.Create('Invalid VistA Broker codec input.');
++    Input := AnsiString(Text);
++    if (Length(Input) > MaxInputBytes) or (string(Input) <> Text) then
++      raise EConvertError.Create('Text is outside the stock Broker ANSI character set.');
++    if not Encode and (Length(Input) < 2) then
++      raise EConvertError.Create('Invalid VistA Broker encoded input.');
++
++    if not GetBrokerModuleHandle(ModuleFromAddress or ModuleUnchangedReference,
++      @ModulePath, OwnModule) then
++      raise Exception.Create('Unable to locate the private VistA Broker module.');
++    StockPath := ExtractFilePath(ModulePath(OwnModule)) + 'Bapi32.dll';
++    StockModule := LoadLibraryExW(PWideChar(StockPath), 0,
++      SearchCodecDirectory or SearchWindowsSystem32);
++    if StockModule = 0 then
++      raise Exception.Create('The stock VistA Broker codec is unavailable.');
++    if (StockModule = OwnModule) or not SameText(ModulePath(StockModule), StockPath) then
++      raise Exception.Create('Unexpected VistA Broker codec path.');
++    if Encode then
++      StockCodec := TStockCodec(GetProcAddress(StockModule, 'RpcbEncode'))
++    else
++      StockCodec := TStockCodec(GetProcAddress(StockModule, 'RpcbDecode'));
++    if not Assigned(StockCodec) then
++      raise Exception.Create('The stock VistA Broker codec export is unavailable.');
++
++    // Stock encoding adds two characters. Allow for ANSI multibyte characters and the terminator.
++    SetLength(Output, Length(Input) * 2 + 16);
++    FillChar(Output[1], Length(Output), $FF);
++    StockCodec(PAnsiChar(Input), PAnsiChar(Output));
++    Index := 1;
++    while Index <= Length(Output) do
++    begin
++      if Output[Index] = #0 then
++        Break;
++      Inc(Index);
++    end;
++    if Index > Length(Output) then
++      raise EConvertError.Create('The stock VistA Broker codec returned an invalid result.');
++    Result := string(Copy(Output, 1, Index - 1));
++  finally
++    if Length(Input) > 0 then
++      FillChar(Input[1], Length(Input), 0);
++    if Length(Output) > 0 then
++      FillChar(Output[1], Length(Output), 0);
++    if StockModule <> 0 then
++      FreeLibrary(StockModule);
++  end;
++end;
+ 
+ function Encrypt(NormalText: string): string;
+-var
+-  associatorIndex, identifierIndex: integer;
+ begin
+-  Randomize;
+-  associatorIndex := random(maxKeys);
+-  repeat
+-    identifierIndex := random(maxKeys);
+-  until associatorIndex <> identifierIndex; { make sure indexes are different }
+-
+-  Result := chr(associatorIndex + 32) + Translate(NormalText,
+-    CipherPad[associatorIndex], CipherPad[identifierIndex]) +
+-    chr(identifierIndex + 32);
++  Result := StockTransform(NormalText, True);
+ end;
+ 
+ function Decrypt(EncryptedText: string): string;
+-var
+-  associatorIndex, identifierIndex: integer;
+ begin
+-  identifierIndex := Ord(EncryptedText[1]) - 32;
+-  associatorIndex := Ord(EncryptedText[Length(EncryptedText)]) - 32;
+-  Result := Translate(copy(EncryptedText, 2, Length(EncryptedText) - 2),
+-    CipherPad[associatorIndex], CipherPad[identifierIndex]);
++  Result := StockTransform(EncryptedText, False);
+ end;
+ 
+diff --git a/BDK32/Source/wcrypt2.pas b/BDK32/Source/wcrypt2.pas
+--- a/BDK32/Source/wcrypt2.pas
++++ b/BDK32/Source/wcrypt2.pas
+@@ -8355,5 +8355,5 @@
+ 
+                                         const
+-                                        REVOCATION_OID_CRL_REVOCATION = LPCSTR('1');
++                                        REVOCATION_OID_CRL_REVOCATION = LPCSTR(1);
+ 
+                                         //
+@@ -8554,11 +8554,11 @@
+                                         // --------------------------------------------------------------------------
+                                         const
+-                                        CERT_CHAIN_POLICY_BASE = LPCSTR('1');
+-                                        CERT_CHAIN_POLICY_AUTHENTICODE = LPCSTR('2');
+-                                        CERT_CHAIN_POLICY_AUTHENTICODE_TS = LPCSTR('3');
+-                                        CERT_CHAIN_POLICY_SSL = LPCSTR('4');
+-                                        CERT_CHAIN_POLICY_BASIC_CONSTRAINTS = LPCSTR('5');
+-                                        CERT_CHAIN_POLICY_NT_AUTH = LPCSTR('6');
+-                                        CERT_CHAIN_POLICY_MICROSOFT_ROOT = LPCSTR('7');
++                                        CERT_CHAIN_POLICY_BASE = LPCSTR(1);
++                                        CERT_CHAIN_POLICY_AUTHENTICODE = LPCSTR(2);
++                                        CERT_CHAIN_POLICY_AUTHENTICODE_TS = LPCSTR(3);
++                                        CERT_CHAIN_POLICY_SSL = LPCSTR(4);
++                                        CERT_CHAIN_POLICY_BASIC_CONSTRAINTS = LPCSTR(5);
++                                        CERT_CHAIN_POLICY_NT_AUTH = LPCSTR(6);
++                                        CERT_CHAIN_POLICY_MICROSOFT_ROOT = LPCSTR(7);
+ 
+                                         // +-------------------------------------------------------------------------

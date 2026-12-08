@@ -11,7 +11,7 @@ namespace VistaStartup
     // The native Broker handle, including sign-in, stays on one STA for the entire session.
     internal sealed class VistaBrokerMenuSession : IDisposable
     {
-        private const string BrokerDll = "Bapi32.dll";
+        private const string BrokerDll = "VistaBroker32.dll";
         private const string FileDictionaryProcedure = "ZVC FILE DICTIONARY";
         private const string KernelInformationProcedure = "ZVC KERNEL READ";
         private const string ContextName = "ZVC VISTA WORKSPACE";
@@ -30,7 +30,8 @@ namespace VistaStartup
         private const int NativeCallDeadlineMilliseconds = 35000;
 
         private readonly BlockingCollection<Action> commands = new BlockingCollection<Action>();
-        private readonly TaskCompletionSource<SignInOutcome> startup = new TaskCompletionSource<SignInOutcome>();
+        private readonly TaskCompletionSource<SignInOutcome> startup =
+            new TaskCompletionSource<SignInOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly Thread brokerThread;
         private readonly VistaMenuNavigation navigation;
 
@@ -51,6 +52,12 @@ namespace VistaStartup
         [DllImport(BrokerDll, ExactSpelling = true, CharSet = CharSet.Ansi, CallingConvention = CallingConvention.StdCall)]
         private static extern void RpcbPropGet(IntPtr broker, string name, [Out] byte[] value);
 
+        [DllImport(BrokerDll, ExactSpelling = true, CharSet = CharSet.Unicode, CallingConvention = CallingConvention.StdCall)]
+        private static extern void RpcbLoginPropSetW(IntPtr broker, string name, string value);
+
+        [DllImport(BrokerDll, ExactSpelling = true, CharSet = CharSet.Unicode, CallingConvention = CallingConvention.StdCall)]
+        private static extern void RpcbLoginPropGetW(IntPtr broker, string name, [Out] byte[] value);
+
         [DllImport(BrokerDll, ExactSpelling = true, CharSet = CharSet.Ansi, CallingConvention = CallingConvention.StdCall)]
         [return: MarshalAs(UnmanagedType.I1)]
         private static extern bool RpcbCreateContext(IntPtr broker, string context);
@@ -61,11 +68,13 @@ namespace VistaStartup
         [DllImport(BrokerDll, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
         private static extern void RpcbCall(IntPtr broker, [Out] byte[] result);
 
-        internal VistaBrokerMenuSession(string address, int port, int signInTimeout, bool signInOnly)
+        internal VistaBrokerMenuSession(string address, int port, int signInTimeout, bool signInOnly,
+            string accessCode, string verifyCode)
         {
             navigation = new VistaMenuNavigation(ReadMenu, () => CallProcedure(ReadInboxProcedure),
                 (query, offset) => CallProcedure(SearchMenuProcedure, query, offset.ToString(CultureInfo.InvariantCulture)));
-            brokerThread = new Thread(() => Run(address, port, signInTimeout, signInOnly)) { IsBackground = true };
+            var codes = new[] { accessCode, verifyCode };
+            brokerThread = new Thread(() => Run(address, port, signInTimeout, signInOnly, codes)) { IsBackground = true };
             brokerThread.SetApartmentState(ApartmentState.STA);
             brokerThread.Start();
         }
@@ -152,7 +161,7 @@ namespace VistaStartup
             return result.Task;
         }
 
-        private void Run(string address, int port, int signInTimeout, bool signInOnly)
+        private void Run(string address, int port, int signInTimeout, bool signInOnly, string[] codes)
         {
             SignInOutcome outcome = SignInOutcome.BrokerFailure;
             try
@@ -164,12 +173,28 @@ namespace VistaStartup
                         return;
                     RpcbPropSet(broker, "Server", address);
                     RpcbPropSet(broker, "ListenerPort", port.ToString(CultureInfo.InvariantCulture));
-                    // The native Broker handles Access and Verify codes inside its own dialog.
-                    RpcbPropSet(broker, "Connected", "1");
-                    if (!IsConnected())
+                    // Patch 73 authenticates on Connected=1 in TVistaLogin Access/Verify mode.
+                    RpcbPropSet(broker, "DebugMode", "0");
+                    RpcbPropSet(broker, "ShowErrorMsgs", "1"); // semQuiet
+                    RpcbPropSet(broker, "KernelLogIn", "0");
+                    RpcbLoginPropSetW(broker, "Mode", "0"); // lmAVCodes
+                    RpcbLoginPropSetW(broker, "PromptDivision", "0");
+                    try
                     {
-                        outcome = SignInOutcome.Incomplete;
-                        return;
+                        RpcbLoginPropSetW(broker, "AccessCode", codes[0]);
+                        RpcbLoginPropSetW(broker, "VerifyCode", codes[1]);
+                        RpcbPropSet(broker, "Connected", "1");
+                        if (!IsConnected())
+                        {
+                            outcome = ReadSignInOutcome();
+                            return;
+                        }
+                    }
+                    finally
+                    {
+                        Array.Clear(codes, 0, codes.Length);
+                        RpcbLoginPropSetW(broker, "AccessCode", "");
+                        RpcbLoginPropSetW(broker, "VerifyCode", "");
                     }
                 }
 
@@ -199,6 +224,7 @@ namespace VistaStartup
             }
             finally
             {
+                Array.Clear(codes, 0, codes.Length);
                 try
                 {
                     if (broker != IntPtr.Zero)
@@ -211,6 +237,31 @@ namespace VistaStartup
                 {
                     startup.TrySetResult(outcome);
                 }
+            }
+        }
+
+        private SignInOutcome ReadSignInOutcome()
+        {
+            // The stock ABI copies a NUL-terminated UTF-16 string without a length.
+            // Expose only known sign-on outcomes, never a raw Broker response.
+            var message = new byte[65536];
+            try
+            {
+                RpcbLoginPropGetW(broker, "ErrorText", message);
+                int end = 0;
+                while (end < message.Length && (message[end] != 0 || message[end + 1] != 0))
+                    end += 2;
+                switch (Encoding.Unicode.GetString(message, 0, end))
+                {
+                    case "Invalid Access/Verify Codes": return SignInOutcome.InvalidCodes;
+                    case "Expired Verify Code": return SignInOutcome.VerifyCodeChangeRequired;
+                    case "No Division Selected": return SignInOutcome.DivisionRequired;
+                    default: return SignInOutcome.BrokerFailure;
+                }
+            }
+            finally
+            {
+                Array.Clear(message, 0, message.Length);
             }
         }
 

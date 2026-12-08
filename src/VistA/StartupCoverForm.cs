@@ -26,7 +26,7 @@ namespace VistaStartup
         public int BrokerPort { get; set; } = 9200;
 
         [Category("VistA Broker"), DefaultValue(600000)]
-        [Description("Time available for native sign-in and Verify Code changes, in milliseconds.")]
+        [Description("Time available for VistA sign-in, in milliseconds.")]
         public int SignInTimeoutMilliseconds { get; set; } = 600000;
 
         public StartupCoverForm()
@@ -76,6 +76,7 @@ namespace VistaStartup
                     throw new InvalidOperationException("The Broker worker did not start.");
                 signInClock.Restart();
                 signInTimer.Start();
+                Hide();
             }
             catch (Win32Exception)
             {
@@ -98,7 +99,6 @@ namespace VistaStartup
                 {
                     menuOpened = true;
                     signInClock.Stop();
-                    Hide();
                 }
 
                 if (!menuOpened && signInClock.ElapsedMilliseconds >=
@@ -119,7 +119,7 @@ namespace VistaStartup
                     FinishAttempt("Signed out of VistA.");
                     break;
                 case SignInOutcome.Incomplete:
-                    FinishAttempt("VistA sign-in was not completed.");
+                    FinishAttempt("VistA sign-in canceled.");
                     break;
                 case SignInOutcome.Busy:
                     FinishAttempt("Another VistA sign-in is already running.");
@@ -150,9 +150,9 @@ namespace VistaStartup
             menuReady = null;
             signInButton.Enabled = true;
             statusLabel.Text = status;
-            if (menuOpened)
+            menuOpened = false;
+            if (!Visible)
             {
-                menuOpened = false;
                 Show();
                 Activate();
             }
@@ -173,7 +173,7 @@ namespace VistaStartup
             catch (Win32Exception)
             {
                 e.Cancel = true;
-                statusLabel.Text = "Close the native VistA sign-in window first.";
+                statusLabel.Text = "Close the VistA sign-in window first.";
                 return;
             }
 
