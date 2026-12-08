@@ -2,10 +2,6 @@ namespace VistaStartup
 {
     partial class VistaMenuForm
     {
-        private System.Windows.Forms.TableLayoutPanel headerLayout;
-        private System.Windows.Forms.Panel brandAccent;
-        private System.Windows.Forms.Label brandLabel;
-        private System.Windows.Forms.Label sessionLabel;
         private System.Windows.Forms.Button signOutButton;
         private System.Windows.Forms.TableLayoutPanel bodyLayout;
         private System.Windows.Forms.FlowLayoutPanel menuRail;
@@ -14,8 +10,6 @@ namespace VistaStartup
         private System.Windows.Forms.Button secondaryButton;
         private System.Windows.Forms.Button commonButton;
         private System.Windows.Forms.TableLayoutPanel workspaceLayout;
-        private System.Windows.Forms.TableLayoutPanel trailLayout;
-        private System.Windows.Forms.Button backButton;
         private System.Windows.Forms.Panel breadcrumbViewport;
         private System.Windows.Forms.LinkLabel breadcrumbLinks;
         private System.Windows.Forms.Label menuTitleLabel;
@@ -35,10 +29,6 @@ namespace VistaStartup
 
         private void InitializeComponent()
         {
-            this.headerLayout = new System.Windows.Forms.TableLayoutPanel();
-            this.brandAccent = new System.Windows.Forms.Panel();
-            this.brandLabel = new System.Windows.Forms.Label();
-            this.sessionLabel = new System.Windows.Forms.Label();
             this.signOutButton = new System.Windows.Forms.Button();
             this.bodyLayout = new System.Windows.Forms.TableLayoutPanel();
             this.menuRail = new System.Windows.Forms.FlowLayoutPanel();
@@ -47,8 +37,6 @@ namespace VistaStartup
             this.secondaryButton = new System.Windows.Forms.Button();
             this.commonButton = new System.Windows.Forms.Button();
             this.workspaceLayout = new System.Windows.Forms.TableLayoutPanel();
-            this.trailLayout = new System.Windows.Forms.TableLayoutPanel();
-            this.backButton = new System.Windows.Forms.Button();
             this.breadcrumbViewport = new System.Windows.Forms.Panel();
             this.breadcrumbLinks = new System.Windows.Forms.LinkLabel();
             this.menuTitleLabel = new System.Windows.Forms.Label();
@@ -65,72 +53,32 @@ namespace VistaStartup
             this.leftOptionColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.rightOptionColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.statusLabel = new System.Windows.Forms.Label();
-            this.headerLayout.SuspendLayout();
             this.bodyLayout.SuspendLayout();
             this.menuRail.SuspendLayout();
             this.workspaceLayout.SuspendLayout();
-            this.trailLayout.SuspendLayout();
             this.breadcrumbViewport.SuspendLayout();
             this.promptLayout.SuspendLayout();
             this.matchesLayout.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.optionGrid)).BeginInit();
             this.SuspendLayout();
 
-            this.headerLayout.BackColor = System.Drawing.Color.FromArgb(23, 55, 82);
-            this.headerLayout.ColumnCount = 4;
-            this.headerLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 14F));
-            this.headerLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.headerLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
-            this.headerLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
-            this.headerLayout.RowCount = 1;
-            this.headerLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.headerLayout.Controls.Add(this.brandAccent, 0, 0);
-            this.headerLayout.Controls.Add(this.brandLabel, 1, 0);
-            this.headerLayout.Controls.Add(this.sessionLabel, 2, 0);
-            this.headerLayout.Controls.Add(this.signOutButton, 3, 0);
-            this.headerLayout.Dock = System.Windows.Forms.DockStyle.Top;
-            this.headerLayout.Height = 64;
-            this.headerLayout.Name = "headerLayout";
-            this.headerLayout.Padding = new System.Windows.Forms.Padding(22, 7, 22, 7);
-            this.headerLayout.TabIndex = 1;
-
-            this.brandAccent.Anchor = System.Windows.Forms.AnchorStyles.Left;
-            this.brandAccent.BackColor = System.Drawing.Color.FromArgb(231, 141, 89);
-            this.brandAccent.Margin = new System.Windows.Forms.Padding(0);
-            this.brandAccent.Name = "brandAccent";
-            this.brandAccent.Size = new System.Drawing.Size(4, 23);
-            this.brandAccent.TabStop = false;
-
-            this.brandLabel.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.brandLabel.Font = new System.Drawing.Font("Segoe UI", 17F, System.Drawing.FontStyle.Bold);
-            this.brandLabel.ForeColor = System.Drawing.Color.FromArgb(247, 251, 255);
-            this.brandLabel.Margin = new System.Windows.Forms.Padding(0);
-            this.brandLabel.Name = "brandLabel";
-            this.brandLabel.Text = "VistA";
-            this.brandLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-
-            this.sessionLabel.Anchor = System.Windows.Forms.AnchorStyles.Right;
-            this.sessionLabel.AutoSize = true;
-            this.sessionLabel.ForeColor = System.Drawing.Color.FromArgb(213, 226, 239);
-            this.sessionLabel.Margin = new System.Windows.Forms.Padding(0, 0, 13, 0);
-            this.sessionLabel.Name = "sessionLabel";
-            this.sessionLabel.Text = "Signed in";
-
-            this.signOutButton.Anchor = System.Windows.Forms.AnchorStyles.Right;
-            this.signOutButton.BackColor = System.Drawing.Color.FromArgb(23, 55, 82);
-            this.signOutButton.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(120, 148, 173);
-            this.signOutButton.FlatAppearance.MouseOverBackColor = System.Drawing.Color.FromArgb(44, 76, 103);
+            this.signOutButton.BackColor = System.Drawing.Color.FromArgb(244, 247, 250);
+            this.signOutButton.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(219, 228, 236);
+            this.signOutButton.FlatAppearance.MouseOverBackColor = System.Drawing.Color.FromArgb(230, 238, 246);
             this.signOutButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.signOutButton.ForeColor = System.Drawing.Color.FromArgb(247, 251, 255);
+            this.signOutButton.ForeColor = System.Drawing.Color.FromArgb(29, 83, 126);
+            this.signOutButton.Margin = new System.Windows.Forms.Padding(0, 12, 0, 0);
             this.signOutButton.Name = "signOutButton";
-            this.signOutButton.Size = new System.Drawing.Size(93, 34);
-            this.signOutButton.TabIndex = 0;
+            this.signOutButton.Padding = new System.Windows.Forms.Padding(8, 0, 0, 0);
+            this.signOutButton.Size = new System.Drawing.Size(142, 32);
+            this.signOutButton.TabIndex = 3;
             this.signOutButton.Text = "Sign out";
+            this.signOutButton.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             this.signOutButton.UseVisualStyleBackColor = false;
             this.signOutButton.Click += new System.EventHandler(this.SignOutButton_Click);
 
             this.bodyLayout.ColumnCount = 2;
-            this.bodyLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 181F));
+            this.bodyLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 164F));
             this.bodyLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.bodyLayout.RowCount = 1;
             this.bodyLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
@@ -147,11 +95,12 @@ namespace VistaStartup
             this.menuRail.Controls.Add(this.primaryButton);
             this.menuRail.Controls.Add(this.secondaryButton);
             this.menuRail.Controls.Add(this.commonButton);
+            this.menuRail.Controls.Add(this.signOutButton);
             this.menuRail.Dock = System.Windows.Forms.DockStyle.Fill;
             this.menuRail.FlowDirection = System.Windows.Forms.FlowDirection.TopDown;
             this.menuRail.Margin = new System.Windows.Forms.Padding(0);
             this.menuRail.Name = "menuRail";
-            this.menuRail.Padding = new System.Windows.Forms.Padding(10, 25, 10, 10);
+            this.menuRail.Padding = new System.Windows.Forms.Padding(9, 12, 9, 8);
             this.menuRail.TabIndex = 0;
             this.menuRail.WrapContents = false;
 
@@ -169,7 +118,7 @@ namespace VistaStartup
             this.primaryButton.ForeColor = System.Drawing.Color.FromArgb(29, 83, 126);
             this.primaryButton.Margin = new System.Windows.Forms.Padding(0, 0, 0, 4);
             this.primaryButton.Name = "primaryButton";
-            this.primaryButton.Size = new System.Drawing.Size(158, 39);
+            this.primaryButton.Size = new System.Drawing.Size(142, 34);
             this.primaryButton.Padding = new System.Windows.Forms.Padding(8, 0, 0, 0);
             this.primaryButton.TabIndex = 0;
             this.primaryButton.Text = "Primary menu";
@@ -185,7 +134,7 @@ namespace VistaStartup
             this.secondaryButton.ForeColor = System.Drawing.Color.FromArgb(23, 44, 64);
             this.secondaryButton.Margin = new System.Windows.Forms.Padding(0, 0, 0, 4);
             this.secondaryButton.Name = "secondaryButton";
-            this.secondaryButton.Size = new System.Drawing.Size(158, 39);
+            this.secondaryButton.Size = new System.Drawing.Size(142, 34);
             this.secondaryButton.Padding = new System.Windows.Forms.Padding(8, 0, 0, 0);
             this.secondaryButton.TabIndex = 1;
             this.secondaryButton.Text = "Secondary options";
@@ -201,7 +150,7 @@ namespace VistaStartup
             this.commonButton.ForeColor = System.Drawing.Color.FromArgb(23, 44, 64);
             this.commonButton.Margin = new System.Windows.Forms.Padding(0);
             this.commonButton.Name = "commonButton";
-            this.commonButton.Size = new System.Drawing.Size(158, 39);
+            this.commonButton.Size = new System.Drawing.Size(142, 34);
             this.commonButton.Padding = new System.Windows.Forms.Padding(8, 0, 0, 0);
             this.commonButton.TabIndex = 2;
             this.commonButton.Text = "Common options";
@@ -213,13 +162,13 @@ namespace VistaStartup
             this.workspaceLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.workspaceLayout.RowCount = 7;
             this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
-            this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 61F));
-            this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 24F));
-            this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 48F));
+            this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 40F));
+            this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 20F));
+            this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 34F));
             this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
             this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 39F));
-            this.workspaceLayout.Controls.Add(this.trailLayout, 0, 0);
+            this.workspaceLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 24F));
+            this.workspaceLayout.Controls.Add(this.breadcrumbViewport, 0, 0);
             this.workspaceLayout.Controls.Add(this.menuTitleLabel, 0, 1);
             this.workspaceLayout.Controls.Add(this.promptLabel, 0, 2);
             this.workspaceLayout.Controls.Add(this.promptLayout, 0, 3);
@@ -229,49 +178,24 @@ namespace VistaStartup
             this.workspaceLayout.Dock = System.Windows.Forms.DockStyle.Fill;
             this.workspaceLayout.Margin = new System.Windows.Forms.Padding(0);
             this.workspaceLayout.Name = "workspaceLayout";
-            this.workspaceLayout.Padding = new System.Windows.Forms.Padding(34, 24, 34, 19);
+            this.workspaceLayout.Padding = new System.Windows.Forms.Padding(20, 9, 20, 8);
             this.workspaceLayout.TabIndex = 1;
-
-            this.trailLayout.AutoSize = true;
-            this.trailLayout.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.trailLayout.ColumnCount = 2;
-            this.trailLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
-            this.trailLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.trailLayout.RowCount = 1;
-            this.trailLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
-            this.trailLayout.Controls.Add(this.backButton, 0, 0);
-            this.trailLayout.Controls.Add(this.breadcrumbViewport, 1, 0);
-            this.trailLayout.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.trailLayout.Margin = new System.Windows.Forms.Padding(0);
-            this.trailLayout.Name = "trailLayout";
-            this.trailLayout.TabIndex = 0;
-            this.trailLayout.Visible = false;
-
-            this.backButton.Anchor = System.Windows.Forms.AnchorStyles.Left;
-            this.backButton.BackColor = System.Drawing.Color.White;
-            this.backButton.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(219, 228, 236);
-            this.backButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.backButton.ForeColor = System.Drawing.Color.FromArgb(29, 83, 126);
-            this.backButton.Margin = new System.Windows.Forms.Padding(0, 0, 12, 0);
-            this.backButton.Name = "backButton";
-            this.backButton.Size = new System.Drawing.Size(58, 28);
-            this.backButton.TabIndex = 0;
-            this.backButton.Text = "Back";
-            this.backButton.UseVisualStyleBackColor = false;
-            this.backButton.Click += new System.EventHandler(this.BackButton_Click);
 
             this.breadcrumbViewport.AutoScroll = true;
             this.breadcrumbViewport.Controls.Add(this.breadcrumbLinks);
             this.breadcrumbViewport.Dock = System.Windows.Forms.DockStyle.Fill;
             this.breadcrumbViewport.Margin = new System.Windows.Forms.Padding(0);
-            this.breadcrumbViewport.MinimumSize = new System.Drawing.Size(0, 39);
+            this.breadcrumbViewport.MinimumSize = new System.Drawing.Size(0, 40);
+            this.breadcrumbViewport.Size = new System.Drawing.Size(200, 40);
             this.breadcrumbViewport.Name = "breadcrumbViewport";
-            this.breadcrumbViewport.TabIndex = 1;
+            this.breadcrumbViewport.TabIndex = 0;
+            this.breadcrumbViewport.Visible = false;
 
             this.breadcrumbLinks.AccessibleName = "Current menu path";
             this.breadcrumbLinks.ActiveLinkColor = System.Drawing.Color.FromArgb(165, 68, 30);
             this.breadcrumbLinks.AutoSize = true;
-            this.breadcrumbLinks.Location = new System.Drawing.Point(0, 3);
+            this.breadcrumbLinks.Font = new System.Drawing.Font("Segoe UI", 9F);
+            this.breadcrumbLinks.Location = new System.Drawing.Point(0, 1);
             this.breadcrumbLinks.LinkBehavior = System.Windows.Forms.LinkBehavior.AlwaysUnderline;
             this.breadcrumbLinks.LinkColor = System.Drawing.Color.FromArgb(29, 83, 126);
             this.breadcrumbLinks.Margin = new System.Windows.Forms.Padding(0);
@@ -283,7 +207,7 @@ namespace VistaStartup
 
             this.menuTitleLabel.AutoEllipsis = true;
             this.menuTitleLabel.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.menuTitleLabel.Font = new System.Drawing.Font("Segoe UI", 24F, System.Drawing.FontStyle.Bold);
+            this.menuTitleLabel.Font = new System.Drawing.Font("Segoe UI", 19F, System.Drawing.FontStyle.Bold);
             this.menuTitleLabel.ForeColor = System.Drawing.Color.FromArgb(23, 44, 64);
             this.menuTitleLabel.Margin = new System.Windows.Forms.Padding(0);
             this.menuTitleLabel.Name = "menuTitleLabel";
@@ -299,7 +223,7 @@ namespace VistaStartup
 
             this.promptLayout.ColumnCount = 3;
             this.promptLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 256F));
-            this.promptLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 96F));
+            this.promptLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 82F));
             this.promptLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.promptLayout.RowCount = 1;
             this.promptLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
@@ -313,7 +237,7 @@ namespace VistaStartup
             this.optionTextBox.AccessibleName = "Select an option";
             this.optionTextBox.AccessibleDescription = "Type a few letters of the option name or its synonym, then press Enter.";
             this.optionTextBox.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
-            this.optionTextBox.Font = new System.Drawing.Font("Segoe UI", 14F);
+            this.optionTextBox.Font = new System.Drawing.Font("Segoe UI", 11F);
             this.optionTextBox.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
             this.optionTextBox.Name = "optionTextBox";
             this.optionTextBox.TabIndex = 0;
@@ -328,7 +252,7 @@ namespace VistaStartup
             this.enterButton.ForeColor = System.Drawing.Color.White;
             this.enterButton.Margin = new System.Windows.Forms.Padding(0);
             this.enterButton.Name = "enterButton";
-            this.enterButton.Size = new System.Drawing.Size(96, 42);
+            this.enterButton.Size = new System.Drawing.Size(82, 30);
             this.enterButton.TabIndex = 1;
             this.enterButton.Text = "Enter";
             this.enterButton.UseVisualStyleBackColor = false;
@@ -348,7 +272,7 @@ namespace VistaStartup
             this.matchesLayout.Controls.Add(this.nextMatchesLink, 2, 0);
             this.matchesLayout.Controls.Add(this.clearMatchesLink, 3, 0);
             this.matchesLayout.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.matchesLayout.Margin = new System.Windows.Forms.Padding(3, 8, 7, 0);
+            this.matchesLayout.Margin = new System.Windows.Forms.Padding(3, 4, 7, 0);
             this.matchesLayout.Name = "matchesLayout";
             this.matchesLayout.TabIndex = 2;
             this.matchesLayout.Visible = false;
@@ -407,7 +331,7 @@ namespace VistaStartup
             this.optionGrid.Dock = System.Windows.Forms.DockStyle.Fill;
             this.optionGrid.EditMode = System.Windows.Forms.DataGridViewEditMode.EditProgrammatically;
             this.optionGrid.GridColor = System.Drawing.Color.FromArgb(219, 228, 236);
-            this.optionGrid.Margin = new System.Windows.Forms.Padding(0, 9, 0, 0);
+            this.optionGrid.Margin = new System.Windows.Forms.Padding(0);
             this.optionGrid.MultiSelect = false;
             this.optionGrid.Name = "optionGrid";
             this.optionGrid.ReadOnly = true;
@@ -446,16 +370,15 @@ namespace VistaStartup
             this.BackColor = System.Drawing.Color.White;
             this.ClientSize = new System.Drawing.Size(1170, 708);
             this.Controls.Add(this.bodyLayout);
-            this.Controls.Add(this.headerLayout);
             this.Font = new System.Drawing.Font("Segoe UI", 10F);
+            this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.Sizable;
             this.ForeColor = System.Drawing.Color.FromArgb(23, 44, 64);
             this.MinimumSize = new System.Drawing.Size(730, 440);
             this.Name = "VistaMenuForm";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterParent;
             this.Text = "VistA";
+            this.WindowState = System.Windows.Forms.FormWindowState.Maximized;
             this.Shown += new System.EventHandler(this.VistaMenuForm_Shown);
-            this.headerLayout.ResumeLayout(false);
-            this.headerLayout.PerformLayout();
             this.bodyLayout.ResumeLayout(false);
             this.menuRail.ResumeLayout(false);
             this.menuRail.PerformLayout();
@@ -463,8 +386,6 @@ namespace VistaStartup
             this.workspaceLayout.PerformLayout();
             this.breadcrumbViewport.ResumeLayout(false);
             this.breadcrumbViewport.PerformLayout();
-            this.trailLayout.ResumeLayout(false);
-            this.trailLayout.PerformLayout();
             this.promptLayout.ResumeLayout(false);
             this.promptLayout.PerformLayout();
             this.matchesLayout.ResumeLayout(false);

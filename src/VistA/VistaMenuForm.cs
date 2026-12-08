@@ -13,6 +13,8 @@ namespace VistaStartup
         private readonly Func<int, Task<VistaMenuPage>> breadcrumb;
         private readonly Func<Task<VistaMenuPage>> back;
         private readonly Func<bool, Task<VistaMenuPage>> turnMatchPage;
+        private readonly string selectOptionPrompt;
+        private readonly string selectOptionDescription;
         private VistaMenuPage currentPage;
         private bool requestInProgress;
         private bool sessionEnded;
@@ -20,6 +22,8 @@ namespace VistaStartup
         public VistaMenuForm()
         {
             InitializeComponent();
+            selectOptionPrompt = promptLabel.Text;
+            selectOptionDescription = optionTextBox.AccessibleDescription;
         }
 
         internal VistaMenuForm(VistaMenuPage firstPage, Func<VistaMenuGroup, Task<VistaMenuPage>> openGroup,
@@ -34,6 +38,7 @@ namespace VistaStartup
             this.back = back ?? throw new ArgumentNullException(nameof(back));
             this.turnMatchPage = turnMatchPage;
             DisplayPage(firstPage ?? throw new ArgumentNullException(nameof(firstPage)));
+            SetNavigationEnabled(true);
         }
 
         private void VistaMenuForm_Shown(object sender, EventArgs e)
@@ -59,12 +64,6 @@ namespace VistaStartup
         private async void CommonButton_Click(object sender, EventArgs e)
         {
             await NavigateAsync(() => openGroup(VistaMenuGroup.Common));
-        }
-
-        private async void BackButton_Click(object sender, EventArgs e)
-        {
-            if (currentPage != null && currentPage.CanGoBack)
-                await NavigateAsync(back);
         }
 
         private async void BreadcrumbLinks_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
@@ -148,7 +147,7 @@ namespace VistaStartup
         {
             if (requestInProgress || currentPage == null)
                 return;
-            if (currentPage.ShowsMatches)
+            if (currentPage.AwaitingSignOutConfirmation || currentPage.ShowsMatches)
                 await NavigateAsync(() => submit(string.Empty));
             else if (optionTextBox.TextLength != 0)
             {
@@ -164,7 +163,7 @@ namespace VistaStartup
         private Task ChooseAsync(int row, int column)
         {
             var choice = ChoiceAt(row, column);
-            if (requestInProgress || sessionEnded || choice == null)
+            if (requestInProgress || sessionEnded || choice == null || currentPage.AwaitingSignOutConfirmation)
                 return Task.CompletedTask;
             if (!string.IsNullOrEmpty(choice.Restriction))
             {
@@ -185,7 +184,7 @@ namespace VistaStartup
 
         private void FocusChoice(int startIndex, int direction)
         {
-            if (requestInProgress || sessionEnded || currentPage == null)
+            if (requestInProgress || sessionEnded || currentPage == null || currentPage.AwaitingSignOutConfirmation)
                 return;
             int count = currentPage.Choices.Count;
             for (int step = 1; step <= count; step++)
@@ -232,12 +231,11 @@ namespace VistaStartup
                 optionGrid.Visible = false;
                 optionTextBox.Clear();
                 promptLayout.Visible = false;
-                trailLayout.Visible = false;
+                breadcrumbViewport.Visible = false;
                 matchesLayout.Visible = false;
                 breadcrumbLinks.Text = string.Empty;
                 menuTitleLabel.Text = "Sign in again";
                 promptLabel.Text = "Your VistA connection ended. Select Sign out to return to the cover.";
-                sessionLabel.Text = "Disconnected";
                 statusLabel.Text = string.Empty;
                 signOutButton.Focus();
             }
@@ -259,17 +257,17 @@ namespace VistaStartup
 
         private void SetNavigationEnabled(bool enabled)
         {
-            primaryButton.Enabled = enabled;
-            secondaryButton.Enabled = enabled;
-            commonButton.Enabled = enabled;
-            backButton.Enabled = enabled && currentPage != null && currentPage.CanGoBack;
-            breadcrumbLinks.Enabled = enabled;
+            bool enableChoices = enabled && currentPage != null && !currentPage.AwaitingSignOutConfirmation;
+            primaryButton.Enabled = enableChoices;
+            secondaryButton.Enabled = enableChoices;
+            commonButton.Enabled = enableChoices;
+            breadcrumbLinks.Enabled = enableChoices;
             optionTextBox.ReadOnly = !enabled;
             enterButton.Enabled = enabled;
-            clearMatchesLink.Enabled = enabled;
-            previousMatchesLink.Enabled = enabled;
-            nextMatchesLink.Enabled = enabled;
-            optionGrid.Enabled = enabled;
+            clearMatchesLink.Enabled = enableChoices;
+            previousMatchesLink.Enabled = enableChoices;
+            nextMatchesLink.Enabled = enableChoices;
+            optionGrid.Enabled = enableChoices;
         }
 
         private void FocusPrompt()
@@ -282,12 +280,15 @@ namespace VistaStartup
         {
             currentPage = page;
             menuTitleLabel.Text = page.Title;
+            promptLabel.Text = page.AwaitingSignOutConfirmation ? "Sign out of VistA? (Y/N)" : selectOptionPrompt;
+            optionTextBox.AccessibleName = promptLabel.Text;
+            optionTextBox.AccessibleDescription = page.AwaitingSignOutConfirmation
+                ? "Type Y or N, then press Enter. Press Escape to cancel." : selectOptionDescription;
             statusLabel.Text = page.Status;
             matchesLayout.Visible = page.ShowsMatches;
             previousMatchesLink.Visible = page.ShowsMatches && turnMatchPage != null && page.HasPreviousMatches;
             nextMatchesLink.Visible = page.ShowsMatches && turnMatchPage != null && page.HasMoreMatches;
-            backButton.Visible = page.CanGoBack;
-            trailLayout.Visible = page.CanGoBack || page.Breadcrumbs.Count > 1;
+            breadcrumbViewport.Visible = page.Breadcrumbs.Count > 1;
             DisplayBreadcrumbs(page);
             MarkMenuGroup(primaryButton, page.Group == VistaMenuGroup.Primary);
             MarkMenuGroup(secondaryButton, page.Group == VistaMenuGroup.Secondary);

@@ -13,9 +13,10 @@ namespace VistaStartup
         internal VistaMenuGroup Group { get; }
         internal string Title { get; }
         internal string Status { get; }
-        internal bool CanGoBack => Breadcrumbs.Count > 1;
+        internal bool CanGoBack => Breadcrumbs.Count > 1 || Group != VistaMenuGroup.Primary;
         internal bool ShowsMatches { get; }
         internal bool EndsSession { get; }
+        internal bool AwaitingSignOutConfirmation { get; }
         internal bool HasPreviousMatches { get; }
         internal bool HasMoreMatches { get; }
         internal IReadOnlyList<string> Breadcrumbs { get; }
@@ -23,7 +24,7 @@ namespace VistaStartup
 
         internal VistaMenuPage(VistaMenuGroup group, string title, string status,
             IReadOnlyList<string> breadcrumbs, IReadOnlyList<VistaMenuChoice> choices, bool showsMatches, bool endsSession,
-            bool hasPreviousMatches = false, bool hasMoreMatches = false)
+            bool hasPreviousMatches = false, bool hasMoreMatches = false, bool awaitingSignOutConfirmation = false)
         {
             Group = group;
             Title = title;
@@ -32,6 +33,7 @@ namespace VistaStartup
             Choices = choices;
             ShowsMatches = showsMatches;
             EndsSession = endsSession;
+            AwaitingSignOutConfirmation = awaitingSignOutConfirmation;
             HasPreviousMatches = hasPreviousMatches;
             HasMoreMatches = hasMoreMatches;
         }
@@ -84,6 +86,7 @@ namespace VistaStartup
         private VistaMenuChoice[] shownChoices;
         private MenuBranch current;
         private bool showsMatches;
+        private bool awaitingSignOutConfirmation;
         private string jumpPrompt;
         private int jumpOffset;
         private int nextJumpOffset;
@@ -112,6 +115,8 @@ namespace VistaStartup
 
         internal VistaMenuPage Back()
         {
+            if (current.Path.Length == 0 && current.Group != VistaMenuGroup.Primary)
+                return OpenGroup(VistaMenuGroup.Primary);
             return Breadcrumb(Math.Max(0, current.Breadcrumbs.Length - 2));
         }
 
@@ -133,8 +138,25 @@ namespace VistaStartup
         internal VistaMenuPage Submit(string command)
         {
             string prompt = (command ?? "").Trim();
+            if (awaitingSignOutConfirmation)
+            {
+                if (prompt.Equals("Y", StringComparison.OrdinalIgnoreCase) ||
+                    prompt.Equals("YES", StringComparison.OrdinalIgnoreCase))
+                    return Page("", endsSession: true);
+                if (prompt.Length == 0 || prompt == "^" || prompt.Equals("N", StringComparison.OrdinalIgnoreCase) ||
+                    prompt.Equals("NO", StringComparison.OrdinalIgnoreCase))
+                    return Page("");
+                return Page("Enter Y or N.", confirmSignOut: true);
+            }
+
             if (prompt.Length == 0)
-                return showsMatches || current.Path.Length == 0 ? Refresh() : Back();
+            {
+                if (showsMatches)
+                    return Refresh();
+                if (current.Path.Length != 0 || current.Group != VistaMenuGroup.Primary)
+                    return Back();
+                return Page("", confirmSignOut: true);
+            }
             if (prompt == "^")
                 return Back();
             if (prompt == "^^")
@@ -143,7 +165,7 @@ namespace VistaStartup
                 return Refresh("Select an option by name or synonym. Use ?? to include secondary and common options.");
             if (prompt == "??")
             {
-                var options = AvailableOptions();
+                var options = AvailableOptionGroups().SelectMany(group => group).ToArray();
                 ClearJumpSearch();
                 return Page("Options from this menu, secondary menus, and the common menu.", options, true);
             }
@@ -163,10 +185,10 @@ namespace VistaStartup
             if (jumpPrompt != null)
                 return Jump(prompt);
 
-            var matches = Matches(current.Choices, prompt);
-            if (matches.Length == 0)
-                matches = Matches(AvailableOptions(), prompt);
-            return Resolve(matches);
+            var matches = AvailableOptionGroups()
+                .Select(choices => Matches(choices, prompt))
+                .FirstOrDefault(groupMatches => groupMatches.Length > 0);
+            return Resolve(matches ?? Array.Empty<VistaMenuChoice>());
         }
 
         private VistaMenuPage Refresh(string status = "")
@@ -236,18 +258,17 @@ namespace VistaStartup
             return string.Equals(value, prompt, StringComparison.OrdinalIgnoreCase);
         }
 
-        private VistaMenuChoice[] AvailableOptions()
+        private IEnumerable<VistaMenuChoice[]> AvailableOptionGroups()
         {
-            var choices = new List<VistaMenuChoice>(current.Choices);
+            yield return current.Choices;
             foreach (var group in new[] { VistaMenuGroup.Secondary, VistaMenuGroup.Common })
             {
                 if (current.Group == group && current.Path.Length == 0)
                     continue;
-                var branch = TryReadBranch(group, "", new string[0]);
+                var branch = TryReadBranch(group, "", Array.Empty<string>());
                 if (branch != null)
-                    choices.AddRange(branch.Choices);
+                    yield return branch.Choices;
             }
-            return choices.ToArray();
         }
 
         private VistaMenuPage Jump(string prompt)
@@ -401,14 +422,16 @@ namespace VistaStartup
             return Page(status);
         }
 
-        private VistaMenuPage Page(string status, VistaMenuChoice[] choices = null, bool matching = false, bool endsSession = false)
+        private VistaMenuPage Page(string status, VistaMenuChoice[] choices = null, bool matching = false,
+            bool endsSession = false, bool confirmSignOut = false)
         {
             shownChoices = choices ?? current.Choices;
             showsMatches = matching;
+            awaitingSignOutConfirmation = confirmSignOut;
             if (!matching)
                 ClearJumpSearch();
             return new VistaMenuPage(current.Group, current.Title, status, current.Breadcrumbs, shownChoices, matching,
-                endsSession, previousJumpOffsets.Count != 0, nextJumpOffset != 0);
+                endsSession, previousJumpOffsets.Count != 0, nextJumpOffset != 0, awaitingSignOutConfirmation);
         }
 
         private MenuBranch TryReadBranch(VistaMenuGroup group, string path, string[] ancestors)

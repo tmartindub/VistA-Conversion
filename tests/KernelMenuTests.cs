@@ -44,7 +44,12 @@ internal static class KernelMenuTests
             DisambiguatesWithoutOpeningAnOption,
             DescendsBacktracksAndFollowsBreadcrumb,
             DescendsAndReturnsInSecondaryAndCommonGroups,
+            BlankEnterBacksUpOneSubmenuAtATime,
+            SecondaryAndCommonRootsReturnToPrimary,
+            PrimaryRootRequiresSignOutConfirmation,
+            BlankEnterClearsResultsBeforeInterpretingNavigation,
             ListsAvailableGroupsAndClearsMatchesOnEnter,
+            OrdinaryLookupPrefersSecondaryBeforeCommon,
             JumpsToAuthorizedNestedMenu,
             UsesExplicitCommonShortcut,
             UsesAuthorizedScopeReturnedByServer,
@@ -181,6 +186,135 @@ internal static class KernelMenuTests
         Require(requests.SequenceEqual(new[] { "Secondary::0", "Secondary:1:0", "Secondary::0",
             "Common::0", "Common:1:0", "Common::0" }),
             "Navigation did not keep submenu and return paths in their original groups.");
+    }
+
+    private static void BlankEnterBacksUpOneSubmenuAtATime()
+    {
+        var requests = new List<string>();
+        var navigation = Navigation(requests);
+        navigation.OpenGroup(VistaMenuGroup.Primary);
+        navigation.Submit("WO");
+        var grandchild = navigation.Submit("OP");
+        Require(grandchild.Title == "Open Orders" && grandchild.CanGoBack, "The nested fixture did not open.");
+
+        var parent = navigation.Submit("  ");
+        Require(parent.Title == "Work Orders" && parent.CanGoBack && !parent.AwaitingSignOutConfirmation,
+            "Blank Enter skipped the immediate parent or triggered sign-out.");
+
+        var root = navigation.Submit("");
+        Require(root.Group == VistaMenuGroup.Primary && root.Title == "Engineering Main Menu" &&
+            !root.CanGoBack && !root.AwaitingSignOutConfirmation && !root.EndsSession,
+            "Blank Enter from the first submenu did not simply return to the primary menu.");
+        Require(requests.SequenceEqual(new[] { "Primary::0", "Primary:1:0", "Primary:1,4:0", "Primary:1:0", "Primary::0" }),
+            "Blank Enter did not revisit the authorized parent paths in order.");
+    }
+
+    private static void SecondaryAndCommonRootsReturnToPrimary()
+    {
+        foreach (var group in new[] { VistaMenuGroup.Secondary, VistaMenuGroup.Common })
+        {
+            var requests = new List<string>();
+            var navigation = Navigation(requests);
+            var groupRoot = navigation.OpenGroup(group);
+            Require(groupRoot.Group == group && groupRoot.Breadcrumbs.Count == 1 && groupRoot.CanGoBack,
+                "Keyboard Back is unavailable at the " + group + " root.");
+
+            var entered = navigation.Submit("");
+            Require(entered.Group == VistaMenuGroup.Primary && entered.Title == "Engineering Main Menu" &&
+                !entered.AwaitingSignOutConfirmation && !entered.EndsSession,
+                "Blank Enter from " + group + " did not return to Primary.");
+
+            navigation.OpenGroup(group);
+            var backed = navigation.Back();
+            Require(backed.Group == VistaMenuGroup.Primary && backed.Title == "Engineering Main Menu" &&
+                !backed.AwaitingSignOutConfirmation && !backed.EndsSession,
+                "Keyboard Back from " + group + " did not return to Primary.");
+            Require(requests.SequenceEqual(new[] { group + "::0", "Primary::0", group + "::0", "Primary::0" }),
+                "An alternate root return took an unexpected menu path.");
+        }
+    }
+
+    private static void PrimaryRootRequiresSignOutConfirmation()
+    {
+        var requests = new List<string>();
+        var navigation = Navigation(requests);
+        var root = navigation.OpenGroup(VistaMenuGroup.Primary);
+        var back = navigation.Back();
+        Require(back.Group == root.Group && back.Title == root.Title &&
+            !back.AwaitingSignOutConfirmation && !back.EndsSession,
+            "Keyboard Back at Primary started sign-out confirmation.");
+
+        foreach (string cancellation in new[] { "n", " NO ", "" })
+        {
+            var confirmation = navigation.Submit("");
+            Require(confirmation.Group == root.Group && confirmation.Title == root.Title &&
+                confirmation.AwaitingSignOutConfirmation && !confirmation.EndsSession,
+                "Blank Enter at Primary did not ask before signing out.");
+
+            int previousReads = requests.Count;
+            var invalid = navigation.Submit("WO");
+            Require(invalid.Title == root.Title && invalid.AwaitingSignOutConfirmation && !invalid.EndsSession &&
+                !string.IsNullOrWhiteSpace(invalid.Status),
+                "An invalid answer cleared confirmation or opened a menu.");
+            Require(requests.Count == previousReads, "An invalid sign-out answer was sent as a menu request.");
+
+            var cancelled = navigation.Submit(cancellation);
+            Require(cancelled.Group == root.Group && cancelled.Title == root.Title &&
+                !cancelled.AwaitingSignOutConfirmation && !cancelled.EndsSession,
+                "A negative or blank response did not return to the same primary menu.");
+        }
+
+        foreach (string acceptance in new[] { "y", " YES " })
+        {
+            var accepting = Navigation(new List<string>());
+            accepting.OpenGroup(VistaMenuGroup.Primary);
+            Require(accepting.Submit("").AwaitingSignOutConfirmation, "Sign-out started without confirmation.");
+            var accepted = accepting.Submit(acceptance);
+            Require(accepted.EndsSession && !accepted.AwaitingSignOutConfirmation,
+                "An affirmative response did not end the session.");
+        }
+    }
+
+    private static void BlankEnterClearsResultsBeforeInterpretingNavigation()
+    {
+        var requests = new List<string>();
+        var navigation = Navigation(requests);
+        var primary = navigation.OpenGroup(VistaMenuGroup.Primary);
+        Require(navigation.Submit("work").ShowsMatches, "The ambiguous match fixture did not show results.");
+        var cleared = navigation.Submit("");
+        Require(cleared.Title == primary.Title && !cleared.ShowsMatches &&
+            !cleared.AwaitingSignOutConfirmation && !cleared.EndsSession,
+            "Clearing ambiguous results at Primary triggered sign-out.");
+
+        var submenu = navigation.Submit("WO");
+        Require(navigation.Submit("^?").ShowsMatches, "The caret browse fixture did not show results.");
+        var restored = navigation.Submit("");
+        Require(restored.Title == submenu.Title && restored.Breadcrumbs.SequenceEqual(submenu.Breadcrumbs) &&
+            !restored.ShowsMatches && !restored.AwaitingSignOutConfirmation && !restored.EndsSession,
+            "Clearing caret results left the current submenu or triggered sign-out.");
+        Require(requests.Last() == "Primary:1:0", "Clearing results did not restore the same submenu.");
+    }
+
+    private static void OrdinaryLookupPrefersSecondaryBeforeCommon()
+    {
+        var requests = new List<VistaMenuGroup>();
+        var navigation = new VistaMenuNavigation((group, path, offset) =>
+        {
+            requests.Add(group);
+            if (group == VistaMenuGroup.Primary)
+                return PrimaryMenu;
+            if (group == VistaMenuGroup.Secondary)
+                return path.Length == 0
+                    ? "MENU|1|OK|Secondary Options|\r\nITEM|1|M|PR|Printer Settings|OPEN|TEST SECONDARY PRINTER|\r\n"
+                    : "MENU|1|OK|Printer Settings|\r\n";
+            return "MENU|1|OK|Common Options|\r\nITEM|1|M|PR|Printer Tools|OPEN|TEST COMMON PRINTER|\r\n";
+        });
+        navigation.OpenGroup(VistaMenuGroup.Primary);
+        var printer = navigation.Submit("PR");
+        Require(printer.Group == VistaMenuGroup.Secondary && printer.Title == "Printer Settings",
+            "A Common synonym interfered with the assigned Secondary match.");
+        Require(requests.SequenceEqual(new[] { VistaMenuGroup.Primary, VistaMenuGroup.Secondary, VistaMenuGroup.Secondary }),
+            "Lookup continued to Common after finding a Secondary match.");
     }
 
     private static void ListsAvailableGroupsAndClearsMatchesOnEnter()
