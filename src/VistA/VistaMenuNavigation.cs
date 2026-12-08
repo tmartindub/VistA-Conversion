@@ -15,11 +15,12 @@ namespace VistaStartup
         internal string Status { get; }
         internal bool CanGoBack => Breadcrumbs.Count > 1;
         internal bool ShowsMatches { get; }
+        internal bool EndsSession { get; }
         internal IReadOnlyList<string> Breadcrumbs { get; }
         internal IReadOnlyList<VistaMenuChoice> Choices { get; }
 
         internal VistaMenuPage(VistaMenuGroup group, string title, string status,
-            IReadOnlyList<string> breadcrumbs, IReadOnlyList<VistaMenuChoice> choices, bool showsMatches)
+            IReadOnlyList<string> breadcrumbs, IReadOnlyList<VistaMenuChoice> choices, bool showsMatches, bool endsSession)
         {
             Group = group;
             Title = title;
@@ -27,6 +28,7 @@ namespace VistaStartup
             Breadcrumbs = breadcrumbs;
             Choices = choices;
             ShowsMatches = showsMatches;
+            EndsSession = endsSession;
         }
     }
 
@@ -71,6 +73,7 @@ namespace VistaStartup
         private const int MaxMenuDepth = 12;
 
         private readonly Func<VistaMenuGroup, string, int, string> read;
+        private readonly Func<string> readInbox;
         private VistaMenuChoice[] shownChoices;
         private MenuBranch current;
         private bool showsMatches;
@@ -84,9 +87,10 @@ namespace VistaStartup
             internal string Title => Breadcrumbs[Breadcrumbs.Length - 1];
         }
 
-        internal VistaMenuNavigation(Func<VistaMenuGroup, string, int, string> read)
+        internal VistaMenuNavigation(Func<VistaMenuGroup, string, int, string> read, Func<string> readInbox = null)
         {
             this.read = read;
+            this.readInbox = readInbox;
         }
 
         internal VistaMenuPage OpenGroup(VistaMenuGroup group)
@@ -156,7 +160,13 @@ namespace VistaStartup
             if (choice.Restriction.Length != 0)
                 return Page(choice.Restriction, shownChoices, showsMatches);
             if (!choice.IsMenu)
-                return Page(choice.Text + " is available through the legacy VistA interface.", shownChoices, showsMatches);
+            {
+                if (choice.OptionName == "XUHALT")
+                    return Page("", endsSession: true);
+                if (choice.OptionName == "XMNEW" && readInbox != null)
+                    return Page(InboxStatus(readInbox()), shownChoices, showsMatches);
+                return Page(choice.Text + " is currently unavailable.", shownChoices, showsMatches);
+            }
             if (choice.Breadcrumbs.Length > MaxMenuDepth)
                 return Page("This menu is nested too deeply to open.", shownChoices, showsMatches);
             string edge = choice.Edge.ToString(CultureInfo.InvariantCulture);
@@ -305,11 +315,11 @@ namespace VistaStartup
             return Page(status);
         }
 
-        private VistaMenuPage Page(string status, VistaMenuChoice[] choices = null, bool matching = false)
+        private VistaMenuPage Page(string status, VistaMenuChoice[] choices = null, bool matching = false, bool endsSession = false)
         {
             shownChoices = choices ?? current.Choices;
             showsMatches = matching;
-            return new VistaMenuPage(current.Group, current.Title, status, current.Breadcrumbs, shownChoices, matching);
+            return new VistaMenuPage(current.Group, current.Title, status, current.Breadcrumbs, shownChoices, matching, endsSession);
         }
 
         private MenuBranch TryReadBranch(VistaMenuGroup group, string path, string[] ancestors)
@@ -374,6 +384,32 @@ namespace VistaStartup
             return new MenuBranch { Group = group, Path = path, Breadcrumbs = breadcrumbs, Choices = options.ToArray() };
         }
 
+        private static string InboxStatus(string response)
+        {
+            string[] fields = (response ?? "").TrimEnd('\r', '\n').Split('|');
+            if (fields.Length != 6 || fields[0] != "MAIL" || fields[1] != "1")
+                throw new InvalidDataException("VistA returned an invalid MailMan response.");
+
+            if (fields[2] == "OK" && fields[3].Length > 0 && fields[3].Length <= 40
+                && fields[3].All(character => character >= ' ' && character <= '~')
+                && ParseIndex(fields[4], out int total) && ParseIndex(fields[5], out int newMessages)
+                && newMessages <= total)
+            {
+                string unit = total == 1 ? "message" : "messages";
+                return string.Format(CultureInfo.CurrentCulture, "{0} basket has {1:N0} {2}, including {3:N0} new.",
+                    fields[3], total, unit, newMessages);
+            }
+
+            if (fields[3] == "" && fields[4] == "" && fields[5] == "")
+            {
+                if (fields[2] == "NO_BASKET")
+                    return "Your MailMan IN basket is unavailable.";
+                if (fields[2] == "NO_ACCESS" || fields[2] == "ERROR")
+                    return "VistA could not load your MailMan IN basket.";
+            }
+            throw new InvalidDataException("VistA returned an invalid MailMan response.");
+        }
+
         private static string DisplayRestriction(string reason)
         {
             switch (reason)
@@ -383,7 +419,7 @@ namespace VistaStartup
                 case "TIME_RESTRICTED":
                     return "This option is unavailable at this time.";
                 case "DEVICE_RESTRICTED":
-                    return "This option requires a permitted legacy VistA device.";
+                    return "This option requires a permitted VistA device.";
                 case "CYCLIC_MENU":
                     return "This menu points back to a menu already open in this path.";
                 case "DEPTH_LIMIT":

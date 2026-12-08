@@ -48,7 +48,10 @@ internal static class KernelMenuTests
             ReturnsHomeAndBrowsesAllReachableMenus,
             RejectsRestrictedChoiceWithoutReadingIt,
             DeniedGroupDoesNotReplaceCurrentMenu,
-            RejectsStaleSelectionAndLeavesLegacyOptionsInLegacy,
+            RejectsStaleSelectionAndReportsUnavailableOptions,
+            HaltEndsTheSession,
+            ReadsOnlyTheMailManInboxCounts,
+            RejectsInvalidMailManCounts,
             ReadsAllPagesInEdgeOrder,
             RejectsMalformedResponse
         };
@@ -294,7 +297,7 @@ internal static class KernelMenuTests
         throw new InvalidOperationException("Denied primary menu was presented as loaded.");
     }
 
-    private static void RejectsStaleSelectionAndLeavesLegacyOptionsInLegacy()
+    private static void RejectsStaleSelectionAndReportsUnavailableOptions()
     {
         var requests = new List<string>();
         var navigation = Navigation(requests);
@@ -307,13 +310,65 @@ internal static class KernelMenuTests
             "A stale option slipped into the current menu.");
         Require(requests.Count == priorRequests, "A stale option triggered a request.");
 
-        var legacyChoice = common.Choices.Single(choice => choice.Text == "Time");
-        Require(!legacyChoice.IsMenu, "Legacy leaf was misclassified as a menu.");
-        var legacy = navigation.Select(legacyChoice);
-        Require(legacy.Group == VistaMenuGroup.Common &&
-            legacy.Status.IndexOf("legacy VistA", StringComparison.OrdinalIgnoreCase) >= 0,
-            "Legacy leaf did not explain where it can be used.");
-        Require(requests.Count == priorRequests, "Selecting a legacy leaf triggered a request.");
+        var unavailableChoice = common.Choices.Single(choice => choice.Text == "Time");
+        Require(!unavailableChoice.IsMenu, "Unavailable leaf was misclassified as a menu.");
+        var unavailable = navigation.Select(unavailableChoice);
+        Require(unavailable.Group == VistaMenuGroup.Common &&
+            unavailable.Status == "Time is currently unavailable.",
+            "The unavailable option did not report its status.");
+        Require(requests.Count == priorRequests, "Selecting an unavailable option triggered a request.");
+    }
+
+    private static void HaltEndsTheSession()
+    {
+        const string halt = "ITEM|1|A||Halt|LEGACY|XUHALT|\r\n";
+        const string restricted = "ITEM|1|A||Halt|UNAVAILABLE|XUHALT|OUT_OF_ORDER\r\n";
+        var navigation = new VistaMenuNavigation((group, path, offset) => "MENU|1|OK|Common|\r\n" + halt);
+        var common = navigation.OpenGroup(VistaMenuGroup.Common);
+        Require(navigation.Submit("Hal").EndsSession, "A partial Halt command did not end the session.");
+        Require(navigation.Select(common.Choices.Single()).EndsSession, "Clicking Halt did not end the session.");
+
+        var denied = new VistaMenuNavigation((group, path, offset) => "MENU|1|OK|Common|\r\n" + restricted);
+        denied.OpenGroup(VistaMenuGroup.Common);
+        Require(!denied.Submit("Halt").EndsSession, "An unavailable Halt ignored the menu restriction.");
+    }
+
+    private static void ReadsOnlyTheMailManInboxCounts()
+    {
+        int calls = 0;
+        var navigation = new VistaMenuNavigation((group, path, offset) =>
+            "MENU|1|OK|MailMan Menu|\r\n" +
+            "ITEM|1|R|NML|New Messages and Responses|LEGACY|XMNEW|\r\n" +
+            "ITEM|2|R|RML|Read/Manage Messages|LEGACY|XMREAD|\r\n",
+            () => { calls++; return "MAIL|1|OK|IN|7|2"; });
+        var page = navigation.OpenGroup(VistaMenuGroup.Primary);
+        Require(calls == 0, "Opening the menu fetched the inbox before selection.");
+        Require(navigation.Submit("RML").Status == "Read/Manage Messages is currently unavailable." && calls == 0,
+            "An unrelated MailMan choice fetched the inbox.");
+        Require(navigation.Submit("NML").Status == "IN basket has 7 messages, including 2 new." && calls == 1,
+            "The MailMan synonym did not display the exact counts.");
+        Require(navigation.Select(page.Choices.First()).Status == "IN basket has 7 messages, including 2 new." && calls == 2,
+            "Clicking the MailMan option did not refresh the summary.");
+    }
+
+    private static void RejectsInvalidMailManCounts()
+    {
+        string result = "MAIL|1|NO_BASKET|||";
+        var navigation = new VistaMenuNavigation((group, path, offset) =>
+            "MENU|1|OK|MailMan Menu|\r\nITEM|1|R|NML|New Messages and Responses|LEGACY|XMNEW|\r\n", () => result);
+        navigation.OpenGroup(VistaMenuGroup.Primary);
+        Require(navigation.Submit("NML").Status == "Your MailMan IN basket is unavailable.",
+            "A missing inbox looked like a zero-message inbox.");
+        result = "MAIL|1|OK|IN|1|2";
+        try
+        {
+            navigation.Submit("NML");
+        }
+        catch (InvalidDataException)
+        {
+            return;
+        }
+        throw new InvalidOperationException("MailMan accepted more new messages than total messages.");
     }
 
     private static void ReadsAllPagesInEdgeOrder()

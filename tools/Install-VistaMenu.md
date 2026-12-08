@@ -4,14 +4,14 @@ Use the installed Caché and FileMan tooling as a server administrator on the au
 
 1. In the TOU namespace, import and compile `src/server/ZVCMENU.mac` as the project-owned routine ZVCMENU. In a TOU programmer session, use the Caché import dialog or check the status from $SYSTEM.OBJ.Load with the source file path and the "ck" flags. Leave the installed Kernel and Broker routines intact. Register only the READ entry point for application use.
 2. Using FileMan, register REMOTE PROCEDURE (#8994) entry `ZVC MENU READ`, tag `READ`, routine `ZVCMENU`, return value type `SINGLE VALUE`. Leave word wrap, global return and debug settings off. Describe its three literal inputs in order as SECTION, PATH and OFFSET. OFFSET starts at 0. This interface is for authenticated application users only.
-3. Using Menu Management, create OPTION (#19) entry `ZVC VISTA WORKSPACE` of type Broker (Client/Server). Its RPC multiple should contain only `ZVC MENU READ`. Leave entry and exit actions empty. Follow normal MenuMan authorization and place this application context in Secondary Menu Options for only the explicitly approved test accounts. This type B option is hidden from normal terminal menu listing. It grants this single application RPC and does not add terminal menu or key privileges. Do not attach the option to a shared menu tree or the existing CPRS context.
+3. Using Menu Management, create OPTION (#19) entry `ZVC VISTA WORKSPACE` of type Broker (Client/Server). Add `ZVC MENU READ` to its RPC multiple. The MailMan summary below uses the same context. Leave entry and exit actions empty. Follow normal MenuMan authorization and place this application context in Secondary Menu Options for only the explicitly approved test accounts. This type B option is hidden from normal terminal menu listing. It grants the app's read-only RPCs. Terminal menu and key assignments are managed independently. Do not attach the option to a shared menu tree or the existing CPRS context.
 4. Confirm the context and list call under the approved ordinary operator identities through the standard Broker sign-in. Compare the primary title, actual direct children, ordering, synonyms, and enabled or unavailable states against the same identities' authorized terminal menus. Check an unassigned identity cannot open the context. Do not grant keys or broader context just to make a test pass.
 
-The RPC uses the authenticated Broker DUZ and accepts no user number. Section P starts at NEW PERSON primary menu, section S at the user's secondary entries, and section C at XUCOMMAND. Nonempty paths contain only menu edge IDs relative to their own root. Invalid or unavailable path steps are denied. The B and S option types remain hidden in the normal list. Non-menu choices are displayed as legacy entries. Device-specific options are unavailable in this desktop client because it has no assigned roll-and-scroll device. The interface never executes leaf options.
+The RPC uses the authenticated Broker DUZ and accepts no user number. Section P starts at NEW PERSON primary menu, section S at the user's secondary entries, and section C at XUCOMMAND. Nonempty paths contain only menu edge IDs relative to their own root. Invalid or unavailable path steps are denied. The B and S option types remain hidden in the normal list. Executable options keep their Kernel entries. Halt closes the desktop session. New Messages and Responses shows the MailMan IN basket summary, and unmapped options report that they are unavailable. Device-specific options are unavailable in this desktop client because it has no assigned terminal device.
 
 The response is a CRLF-delimited ASCII string. Header is `MENU|1|status|title|nextOffset`. A row is `ITEM|edge|type|synonym|label|state|formalOptionName|reason`. States are OPEN, LEGACY or UNAVAILABLE. Reasons include OUT_OF_ORDER, TIME_RESTRICTED, DEVICE_RESTRICTED, CYCLIC_MENU and DEPTH_LIMIT. Hidden lock failures have no rows. Failure headers use NO_PRIMARY, NO_ACCESS, INVALID_PATH, TOO_LARGE or ERROR with empty title and continuation. OK can have zero rows. An empty nextOffset means complete. Requests have at most twelve positive signed 32-bit path components and pages have at most 64 rows and 8192 bytes. Repeat the request with the returned offset to continue. A menu with an edge outside the wire range or more than 4096 edges is explicitly rejected. Unsupported characters in display text are replaced with spaces for the ANSI Broker DLL.
 
-The routine uses the installed option definitions and read-only portions of XQCHK, XQCHK2, and XQCHK3. It does not invoke the terminal renderer or rebuild the computed menu tree. Retest against Kernel if its patch level changes. Display and selection are separate from workflow authorization. Existing legacy workflows stay in the terminal until mapped to an individually approved interface.
+The routine uses the installed option definitions and read-only portions of XQCHK, XQCHK2, and XQCHK3. It does not invoke the terminal renderer or rebuild the computed menu tree. Retest against Kernel if its patch level changes. Display and selection are separate from workflow authorization. Additional workflows require their own desktop implementation and authorization.
 
 To roll back, remove only the new context from the authorized test accounts, remove its RPC association and newly added FileMan records, and remove only ZVCMENU after confirming no dependents. Verify pre-existing menu and key assignments remain intact. Retain the backup and use the installation audit record to resolve any unrelated local changes.
 
@@ -29,7 +29,7 @@ Values in this table are internal codes for set-of-codes fields.
 | DESCRIPTION (#1), RETURN PARAMETER DESCRIPTION (#3) | Current authenticated user's menu metadata. Version 1 protocol above. |
 | OPTION (#19) NAME (#.01), MENU TEXT (#1), TYPE (#4) | ZVC VISTA WORKSPACE, VistA Workspace, B |
 | OPTION LOCK (#3), REVERSE/NEGATIVE LOCK (#3.01), EXIT ACTION (#15), ENTRY ACTION (#20) | Blank. Access comes from the explicit assignments. |
-| OPTION RPC multiple (#320), subfile #19.05 RPC pointer (#.01) | ZVC MENU READ, the sole association |
+| OPTION RPC multiple (#320), subfile #19.05 RPC pointer (#.01) | ZVC MENU READ, followed by ZVC MAIL IN SUMMARY when installed |
 | Subfile #19.05 RPCKEY (#1), RULES (#2) | Blank |
 | NEW PERSON (#200) SECONDARY MENU OPTIONS (#203), subfile #200.03 pointer (#.01) | ZVC VISTA WORKSPACE on each explicitly approved account only |
 
@@ -41,7 +41,7 @@ REMOTE PROCEDURE INPUT PARAMETER multiple (#2, subfile #8994.02) uses fields #.0
 | PATH | 131 | 0 | 2 |
 | OFFSET | 8 | 0 | 3 |
 
-Create the context with no user assignments. Verify the exact new names and sole RPC association first, then add the context using normal MenuMan controls only to owner-approved test identities. Record the FileMan identifiers created by this run. If any step fails, leave the context unassigned and clean up only the new records. A Caché routine compile and manual FileMan filing do not form one atomic transaction.
+Create the context with no user assignments. Verify the exact new names and initial menu RPC association first, then add the context using normal MenuMan controls only to owner-approved test identities. Record the FileMan identifiers created by this run. If any step fails, leave the context unassigned and clean up only the new records. A Caché routine compile and manual FileMan filing do not form one atomic transaction.
 
 ## Verification from a local TOU programmer session
 
@@ -58,3 +58,14 @@ NEW DUZ,DT,U,REPLY SET DUZ=approvedTestIen,DT=$$DT^XLFDT,U="^" DO READ^ZVCMENU(.
 ```
 
 Expect OK for an active fixture with an available primary menu. Compare only approved menu data to the same person's terminal, including an actual submenu, an unauthorized or nonexistent path, and separate S and C scopes. Confirm the real Broker accepts the context for an assigned ordinary user and denies it for a deliberately unassigned ordinary user.
+
+## Add the MailMan IN basket summary
+
+1. Import and compile `src/server/ZVCMAIL.mac` in TOU after installing ZVCMENU.
+2. Register REMOTE PROCEDURE (#8994) `ZVC MAIL IN SUMMARY` with tag `COUNTS` and routine `ZVCMAIL`. Use the same single-value, restricted, active, no-wrap, version 1, and no application-proxy settings as the menu RPC. Leave the input-parameter multiple empty.
+3. Add it to the RPC multiple of `ZVC VISTA WORKSPACE` alongside `ZVC MENU READ`. Keep both association security fields blank. The existing context assignments authorize use of the app. Kernel access to the MailMan menu and its **New Messages and Responses** option is checked again on the server.
+4. Sign in to the workspace, open the MailMan Menu, and enter `NML` or click **New Messages and Responses**. Compare the IN basket total and new counts with MailMan. Confirm that the counts and MailMan last-use field stay the same across repeated summary requests.
+
+The RPC takes no arguments. It derives the mailbox owner from the Broker session and reads IN basket 1 through `QBSKT^XMXAPIB`. It returns `MAIL|1|OK|<basket name>|<total>|<new>` or one of `NO_ACCESS`, `NO_BASKET`, or `ERROR` with the three data fields empty. Counts are nonnegative signed 32-bit integers. A missing basket is distinct from a basket with zero messages.
+
+To remove the summary, remove only the `ZVC MAIL IN SUMMARY` association, its REMOTE PROCEDURE entry, and the project-owned ZVCMAIL routine. Verify that `ZVC MENU READ` and the account assignments still work.

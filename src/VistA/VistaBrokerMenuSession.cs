@@ -14,6 +14,7 @@ namespace VistaStartup
         private const string BrokerDll = "Bapi32.dll";
         private const string ContextName = "ZVC VISTA WORKSPACE";
         private const string ReadMenuProcedure = "ZVC MENU READ";
+        private const string ReadInboxProcedure = "ZVC MAIL IN SUMMARY";
         private const int NativeCallDeadlineMilliseconds = 35000;
 
         private readonly BlockingCollection<Action> commands = new BlockingCollection<Action>();
@@ -50,7 +51,7 @@ namespace VistaStartup
 
         internal VistaBrokerMenuSession(string address, int port, int signInTimeout, bool signInOnly)
         {
-            navigation = new VistaMenuNavigation(ReadMenu);
+            navigation = new VistaMenuNavigation(ReadMenu, () => CallProcedure(ReadInboxProcedure));
             brokerThread = new Thread(() => Run(address, port, signInTimeout, signInOnly)) { IsBackground = true };
             brokerThread.SetApartmentState(ApartmentState.STA);
             brokerThread.Start();
@@ -155,19 +156,23 @@ namespace VistaStartup
 
         private string ReadMenu(VistaMenuGroup group, string path, int offset)
         {
+            string section = group == VistaMenuGroup.Primary ? "P" :
+                group == VistaMenuGroup.Secondary ? "S" : "C";
+            return CallProcedure(ReadMenuProcedure, section, path, offset.ToString(CultureInfo.InvariantCulture));
+        }
+
+        private string CallProcedure(string procedure, params string[] parameters)
+        {
             try
             {
                 if (!IsConnected())
                     throw new VistaMenuSessionEndedException();
 
-                string section = group == VistaMenuGroup.Primary ? "P" :
-                    group == VistaMenuGroup.Secondary ? "S" : "C";
                 RpcbPropSet(broker, "ClearParameters", "1");
-                RpcbPropSet(broker, "RemoteProcedure", ReadMenuProcedure);
-                RpcbParamSet(broker, 0, 0, section);
-                RpcbParamSet(broker, 1, 0, path);
-                RpcbParamSet(broker, 2, 0, offset.ToString(CultureInfo.InvariantCulture));
-                // This RPC owns its server-side 8 KiB reply limit. The DLL API does not take a capacity.
+                RpcbPropSet(broker, "RemoteProcedure", procedure);
+                for (int index = 0; index < parameters.Length; index++)
+                    RpcbParamSet(broker, index, 0, parameters[index]);
+                // Both workspace RPCs are bounded to at most 8 KiB. The DLL API does not take a capacity.
                 var result = new byte[65536];
                 RpcbCall(broker, result);
                 if (!IsConnected())

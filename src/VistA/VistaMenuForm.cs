@@ -203,6 +203,11 @@ namespace VistaStartup
                     return;
                 if (nextPage == null)
                     throw new InvalidOperationException("The menu service returned no page.");
+                if (nextPage.EndsSession)
+                {
+                    Close();
+                    return;
+                }
                 DisplayPage(nextPage);
                 optionTextBox.Clear();
             }
