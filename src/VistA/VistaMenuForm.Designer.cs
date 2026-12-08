@@ -4,6 +4,7 @@ namespace VistaStartup
     {
         private System.Windows.Forms.Button signOutButton;
         private System.Windows.Forms.TableLayoutPanel bodyLayout;
+        private VistaKernelTerminalControl kernelTerminal;
         private System.Windows.Forms.FlowLayoutPanel menuRail;
         private System.Windows.Forms.Label menuRailLabel;
         private System.Windows.Forms.Button primaryButton;
@@ -53,6 +54,7 @@ namespace VistaStartup
             this.leftOptionColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.rightOptionColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.statusLabel = new System.Windows.Forms.Label();
+            this.kernelTerminal = new VistaKernelTerminalControl();
             this.bodyLayout.SuspendLayout();
             this.menuRail.SuspendLayout();
             this.workspaceLayout.SuspendLayout();
@@ -364,12 +366,19 @@ namespace VistaStartup
             this.statusLabel.Name = "statusLabel";
             this.statusLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
 
+            this.kernelTerminal.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.kernelTerminal.Name = "kernelTerminal";
+            this.kernelTerminal.TabIndex = 1;
+            this.kernelTerminal.Visible = false;
+            this.kernelTerminal.CloseRequested += new System.EventHandler(this.KernelTerminal_CloseRequested);
+
             this.AcceptButton = this.enterButton;
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 17F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.Color.White;
             this.ClientSize = new System.Drawing.Size(1170, 708);
             this.Controls.Add(this.bodyLayout);
+            this.Controls.Add(this.kernelTerminal);
             this.Font = new System.Drawing.Font("Segoe UI", 10F);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.Sizable;
             this.ForeColor = System.Drawing.Color.FromArgb(23, 44, 64);

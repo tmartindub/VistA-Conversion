@@ -1,8 +1,9 @@
 namespace VistaStartup
 {
-    partial class VistaKernelTerminalForm
+    partial class VistaKernelTerminalControl
     {
         private System.Windows.Forms.TableLayoutPanel terminalLayout;
+        private System.Windows.Forms.Label captionLabel;
         private Microsoft.Web.WebView2.WinForms.WebView2 terminalView;
         private System.Windows.Forms.TableLayoutPanel footerLayout;
         private System.Windows.Forms.Label statusLabel;
@@ -11,6 +12,7 @@ namespace VistaStartup
         private void InitializeComponent()
         {
             this.terminalLayout = new System.Windows.Forms.TableLayoutPanel();
+            this.captionLabel = new System.Windows.Forms.Label();
             this.terminalView = new Microsoft.Web.WebView2.WinForms.WebView2();
             this.footerLayout = new System.Windows.Forms.TableLayoutPanel();
             this.statusLabel = new System.Windows.Forms.Label();
@@ -22,15 +24,25 @@ namespace VistaStartup
 
             this.terminalLayout.ColumnCount = 1;
             this.terminalLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.terminalLayout.RowCount = 2;
+            this.terminalLayout.RowCount = 3;
+            this.terminalLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 32F));
             this.terminalLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.terminalLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 45F));
-            this.terminalLayout.Controls.Add(this.terminalView, 0, 0);
-            this.terminalLayout.Controls.Add(this.footerLayout, 0, 1);
+            this.terminalLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 41F));
+            this.terminalLayout.Controls.Add(this.captionLabel, 0, 0);
+            this.terminalLayout.Controls.Add(this.terminalView, 0, 1);
+            this.terminalLayout.Controls.Add(this.footerLayout, 0, 2);
             this.terminalLayout.Dock = System.Windows.Forms.DockStyle.Fill;
             this.terminalLayout.Name = "terminalLayout";
-            this.terminalLayout.Padding = new System.Windows.Forms.Padding(14, 12, 14, 8);
+            this.terminalLayout.Padding = new System.Windows.Forms.Padding(10, 6, 10, 4);
             this.terminalLayout.TabIndex = 0;
+
+            this.captionLabel.AutoEllipsis = true;
+            this.captionLabel.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.captionLabel.Font = new System.Drawing.Font("Tahoma", 14F, System.Drawing.FontStyle.Regular);
+            this.captionLabel.ForeColor = System.Drawing.Color.FromArgb(23, 55, 82);
+            this.captionLabel.Margin = new System.Windows.Forms.Padding(0);
+            this.captionLabel.Name = "captionLabel";
+            this.captionLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
 
             this.terminalView.AccessibleName = "VistA Kernel terminal";
             this.terminalView.AllowExternalDrop = false;
@@ -57,7 +69,6 @@ namespace VistaStartup
             this.statusLabel.ForeColor = System.Drawing.Color.FromArgb(80, 102, 123);
             this.statusLabel.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
             this.statusLabel.Name = "statusLabel";
-            this.statusLabel.Text = "Loading terminal display...";
             this.statusLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
 
             this.closeButton.Anchor = System.Windows.Forms.AnchorStyles.Right;
@@ -72,15 +83,10 @@ namespace VistaStartup
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 17F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.SystemColors.Window;
-            this.ClientSize = new System.Drawing.Size(1200, 780);
             this.Controls.Add(this.terminalLayout);
             this.Font = new System.Drawing.Font("Tahoma", 10F, System.Drawing.FontStyle.Regular);
-            this.MinimumSize = new System.Drawing.Size(760, 450);
-            this.Name = "VistaKernelTerminalForm";
-            this.ShowInTaskbar = false;
-            this.StartPosition = System.Windows.Forms.FormStartPosition.CenterParent;
-            this.Text = "VistA Terminal";
-            this.Shown += new System.EventHandler(this.VistaKernelTerminalForm_Shown);
+            this.Name = "VistaKernelTerminalControl";
+            this.Size = new System.Drawing.Size(1160, 700);
             this.terminalLayout.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)(this.terminalView)).EndInit();
             this.footerLayout.ResumeLayout(false);

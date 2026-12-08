@@ -25,11 +25,11 @@
     <Compile Include="Program.cs" />
     <Compile Include="KernelTerminalSession.cs" />
     <Compile Include="KernelTerminalLaunch.cs" />
-    <Compile Include="VistaKernelTerminalForm.cs">
-      <SubType>Form</SubType>
+    <Compile Include="VistaKernelTerminalControl.cs">
+      <SubType>UserControl</SubType>
     </Compile>
-    <Compile Include="VistaKernelTerminalForm.Designer.cs">
-      <DependentUpon>VistaKernelTerminalForm.cs</DependentUpon>
+    <Compile Include="VistaKernelTerminalControl.Designer.cs">
+      <DependentUpon>VistaKernelTerminalControl.cs</DependentUpon>
     </Compile>
     <Compile Include="VistaBrokerMenuSession.cs" />
     <Compile Include="MailManReader.cs" />

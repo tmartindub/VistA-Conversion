@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Forms;
 
 namespace VistaStartup
 {
@@ -12,7 +11,7 @@ namespace VistaStartup
         internal VistaTerminalUnavailableException(string message) : base(message) { }
     }
 
-    internal sealed class KernelTerminalLaunch
+    internal sealed class KernelTerminalLaunch : IDisposable
     {
         private const string HelperCommand = "VistA Desktop Handoff\r";
         private const string CodePrompt = "VistA desktop request code:";
@@ -29,11 +28,16 @@ namespace VistaStartup
             @"(?:(?:start with what file|go to what file|device):\s*$|[\r\n][^\r\n:]{1,150}:\s*$|(?:press|hit|type) (?:enter|return)\b|continue\?\s*$)",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+        private static readonly Regex FileManDefaultPrompt = new Regex(
+            @"\b(?:start with what file|go to what file|select sub-file|select listing format|start with field|go to field|device|right margin|which field):[ \t]*[^\r\n]{1,100}//[ \t]*$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
         private enum Phase { SignIn, Handoff, Redeem, Option, Logout, Closed }
 
         private readonly object gate = new object();
-        private readonly VistaKernelTerminalForm window;
+        private readonly VistaKernelTerminalControl window;
         private readonly StringBuilder recentOutput = new StringBuilder();
+        private readonly bool allowsFileManDefaults;
         private string ticket;
         private KernelTerminalSession terminal;
         private Phase phase;
@@ -42,22 +46,19 @@ namespace VistaStartup
         private System.Threading.Timer startupTimeout;
         private System.Threading.Timer requestTimeout;
 
-        private KernelTerminalLaunch(VistaKernelTerminalForm window, string ticket)
+        internal KernelTerminalLaunch(VistaKernelTerminalControl window, string ticket, string optionName)
         {
             this.window = window;
             this.ticket = ticket;
+            allowsFileManDefaults = optionName == "DILIST";
             window.TerminalReady += Start;
             window.TerminalInput += SendInput;
             window.TerminalResized += Resize;
-            window.FormClosed += (sender, args) => Close();
         }
 
-        internal static async Task<Form> OpenAsync(VistaMenuChoice choice, Func<string, Task<string>> request)
+        public void Dispose()
         {
-            string ticket = await request(choice.OptionName);
-            var form = new VistaKernelTerminalForm("VistA - " + choice.Text);
-            _ = new KernelTerminalLaunch(form, ticket);
-            return form;
+            Close();
         }
 
         internal static string ReadTicket(string reply)
@@ -76,7 +77,6 @@ namespace VistaStartup
 
         private void Start(int columns, int rows)
         {
-            window.SetTerminalStatus("Starting VistA Kernel sign-on…");
             _ = Task.Run(() =>
             {
                 lock (gate)
@@ -85,6 +85,7 @@ namespace VistaStartup
                         return;
                     try
                     {
+                        window.SetTerminalStatus("Starting VistA Kernel sign-on…");
                         terminal = KernelTerminalSession.Start(columns, rows, Receive, TerminalExited);
                         startupTimeout = new System.Threading.Timer(_ =>
                         {
@@ -136,9 +137,16 @@ namespace VistaStartup
 
         private void Receive(byte[] data)
         {
+            Task queued;
+            lock (gate)
+            {
+                if (phase == Phase.Closed)
+                    return;
+                queued = window.AppendOutputAsync(data);
+            }
             try
             {
-                window.AppendOutputAsync(data).GetAwaiter().GetResult();
+                queued.GetAwaiter().GetResult();
             }
             catch (OperationCanceledException)
             {
@@ -216,7 +224,7 @@ namespace VistaStartup
                                 }
                             }, null, 5000, Timeout.Infinite);
                     }
-                    else if (OptionInputPrompt.IsMatch(screen))
+                    else if (OptionInputPrompt.IsMatch(screen) || (allowsFileManDefaults && FileManDefaultPrompt.IsMatch(screen)))
                         acceptInput = true;
                 }
             }
@@ -281,7 +289,12 @@ namespace VistaStartup
         {
             lock (gate)
             {
+                if (phase == Phase.Closed)
+                    return;
                 phase = Phase.Closed;
+                window.TerminalReady -= Start;
+                window.TerminalInput -= SendInput;
+                window.TerminalResized -= Resize;
                 acceptInput = false;
                 ticket = null;
                 startupTimeout?.Dispose();

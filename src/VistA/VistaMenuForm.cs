@@ -14,7 +14,8 @@ namespace VistaStartup
         private readonly Func<Task<VistaMenuPage>> back;
         private readonly Func<bool, Task<VistaMenuPage>> turnMatchPage;
         private readonly Func<string, Form> createWorkflow;
-        private readonly Func<VistaMenuChoice, Task<Form>> createTerminal;
+        private readonly Func<string, Task<string>> requestTerminal;
+        private KernelTerminalLaunch terminalLaunch;
         private VistaMenuPage currentPage;
         private bool requestInProgress;
         private bool sessionEnded;
@@ -28,7 +29,7 @@ namespace VistaStartup
             Func<string, Task<VistaMenuPage>> submit, Func<VistaMenuChoice, Task<VistaMenuPage>> select,
             Func<int, Task<VistaMenuPage>> breadcrumb, Func<Task<VistaMenuPage>> back,
             Func<bool, Task<VistaMenuPage>> turnMatchPage = null,
-            Func<string, Form> createWorkflow = null, Func<VistaMenuChoice, Task<Form>> createTerminal = null) : this()
+            Func<string, Form> createWorkflow = null, Func<string, Task<string>> requestTerminal = null) : this()
         {
             this.openGroup = openGroup ?? throw new ArgumentNullException(nameof(openGroup));
             this.submit = submit ?? throw new ArgumentNullException(nameof(submit));
@@ -37,7 +38,7 @@ namespace VistaStartup
             this.back = back ?? throw new ArgumentNullException(nameof(back));
             this.turnMatchPage = turnMatchPage;
             this.createWorkflow = createWorkflow;
-            this.createTerminal = createTerminal;
+            this.requestTerminal = requestTerminal;
             DisplayPage(firstPage ?? throw new ArgumentNullException(nameof(firstPage)));
             SetNavigationEnabled(true);
         }
@@ -131,6 +132,8 @@ namespace VistaStartup
 
         protected override bool ProcessCmdKey(ref Message message, Keys keyData)
         {
+            if (terminalLaunch != null)
+                return base.ProcessCmdKey(ref message, keyData);
             if (keyData == Keys.Enter && optionGrid.ContainsFocus)
             {
                 OptionGrid_KeyDown(optionGrid, new KeyEventArgs(Keys.Enter));
@@ -202,7 +205,7 @@ namespace VistaStartup
 
         private async Task NavigateAsync(Func<Task<VistaMenuPage>> request)
         {
-            if (requestInProgress || sessionEnded || IsDisposed || Disposing || currentPage == null)
+            if (requestInProgress || sessionEnded || terminalLaunch != null || IsDisposed || Disposing || currentPage == null)
                 return;
 
             requestInProgress = true;
@@ -221,14 +224,33 @@ namespace VistaStartup
                 }
                 DisplayPage(nextPage);
                 optionTextBox.Clear();
-                if (nextPage.WorkflowOption != null || nextPage.TerminalOption != null)
+                if (nextPage.TerminalOption != null)
                 {
-                    using (Form workflow = nextPage.WorkflowOption != null
-                        ? createWorkflow?.Invoke(nextPage.WorkflowOption)
-                        : createTerminal == null ? null : await createTerminal(nextPage.TerminalOption))
+                    if (requestTerminal == null)
+                        throw new VistaTerminalUnavailableException("The VistA Kernel terminal is unavailable.");
+                    VistaMenuChoice option = nextPage.TerminalOption;
+                    string ticket = await requestTerminal(option.OptionName);
+                    if (IsDisposed || Disposing)
+                        return;
+                    terminalLaunch = new KernelTerminalLaunch(kernelTerminal, ticket, option.OptionName);
+                    AcceptButton = null;
+                    bodyLayout.Hide();
+                    kernelTerminal.Show();
+                    kernelTerminal.BringToFront();
+                    try
                     {
-                        if (IsDisposed || Disposing)
-                            return;
+                        kernelTerminal.BeginSession(option.Text);
+                    }
+                    catch
+                    {
+                        KernelTerminal_CloseRequested(kernelTerminal, EventArgs.Empty);
+                        throw;
+                    }
+                }
+                else if (nextPage.WorkflowOption != null)
+                {
+                    using (Form workflow = createWorkflow?.Invoke(nextPage.WorkflowOption))
+                    {
                         if (workflow == null)
                             throw new InvalidOperationException("The VistA workflow is unavailable.");
                         if (workflow.ShowDialog(this) == DialogResult.Abort)
@@ -267,12 +289,31 @@ namespace VistaStartup
             finally
             {
                 requestInProgress = false;
-                if (!IsDisposed && !Disposing && !sessionEnded)
+                if (!IsDisposed && !Disposing && !sessionEnded && terminalLaunch == null)
                 {
                     SetNavigationEnabled(true);
                     FocusPrompt();
                 }
             }
+        }
+
+        private void KernelTerminal_CloseRequested(object sender, EventArgs e)
+        {
+            terminalLaunch?.Dispose();
+            terminalLaunch = null;
+            kernelTerminal.ResetSession();
+            kernelTerminal.Hide();
+            bodyLayout.Show();
+            AcceptButton = enterButton;
+            SetNavigationEnabled(!sessionEnded);
+            FocusPrompt();
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            terminalLaunch?.Dispose();
+            terminalLaunch = null;
+            base.OnFormClosed(e);
         }
 
         private void SetNavigationEnabled(bool enabled)

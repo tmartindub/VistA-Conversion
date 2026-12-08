@@ -1,78 +1,116 @@
 "use strict";
 
 const bridge = window.chrome.webview;
-const terminal = new Terminal({
-  cursorBlink: true,
-  disableStdin: true,
-  fontFamily: "Consolas, 'Cascadia Mono', monospace",
-  fontSize: 16,
-  fontWeight: "normal",
-  linkHandler: { activate: () => {} },
-  screenReaderMode: true,
-  scrollback: 1000,
-  theme: {
-    background: "#111923",
-    foreground: "#ecf2f8",
-    cursor: "#f5ad78",
-    selectionBackground: "#35526d"
-  }
-});
-const fit = new FitAddon.FitAddon();
 const container = document.getElementById("terminal");
 const inputEncoder = new TextEncoder();
-let ready = false;
-let connected = false;
-let ended = false;
+let active = null;
 
-terminal.loadAddon(fit);
-terminal.open(container);
-terminal.parser.registerOscHandler(52, () => true);
-
-terminal.onData((data) => {
-  if (!connected || ended) {
-    return;
+function resetTerminal() {
+  const previous = active;
+  active = null;
+  if (previous) {
+    previous.observer.disconnect();
+    previous.terminal.dispose();
+    container.replaceChildren();
   }
+}
 
-  const bytes = inputEncoder.encode(data);
-  if (bytes.length <= 24570) {
-    bridge.postMessage("input|" + btoa(String.fromCharCode(...bytes)));
-  }
-});
+function startTerminal(id) {
+  resetTerminal();
+  const terminal = new Terminal({
+    cursorBlink: true,
+    disableStdin: true,
+    fontFamily: "Consolas, 'Cascadia Mono', monospace",
+    fontSize: 16,
+    fontWeight: "normal",
+    linkHandler: { activate: () => {} },
+    screenReaderMode: true,
+    scrollback: 1000,
+    theme: {
+      background: "#111923",
+      foreground: "#ecf2f8",
+      cursor: "#f5ad78",
+      selectionBackground: "#35526d"
+    }
+  });
+  const fit = new FitAddon.FitAddon();
+  const session = { id, terminal, ready: false, connected: false, ending: false };
+  active = session;
+  terminal.loadAddon(fit);
+  terminal.open(container);
+  terminal.parser.registerOscHandler(52, () => true);
 
-terminal.onResize(({ cols, rows }) => {
-  if (ready && !ended) {
-    bridge.postMessage(`resize|${cols}|${rows}`);
-  }
-});
+  terminal.onData((data) => {
+    if (active !== session || !session.connected || session.ending) {
+      return;
+    }
+    const bytes = inputEncoder.encode(data);
+    if (bytes.length <= 24560) {
+      bridge.postMessage(`input|${id}|${btoa(String.fromCharCode(...bytes))}`);
+    }
+  });
+
+  terminal.onResize(({ cols, rows }) => {
+    if (active === session && session.ready && !session.ending) {
+      bridge.postMessage(`resize|${id}|${cols}|${rows}`);
+    }
+  });
+
+  session.observer = new ResizeObserver(() => {
+    if (active === session && !session.ending) {
+      fit.fit();
+    }
+  });
+  session.observer.observe(container);
+
+  document.fonts.ready.then(() => {
+    if (active !== session || session.ending) {
+      return;
+    }
+    fit.fit();
+    session.ready = true;
+    terminal.focus();
+    bridge.postMessage(`ready|${id}|${terminal.cols}|${terminal.rows}`);
+  });
+}
 
 bridge.addEventListener("message", ({ data }) => {
-  if (data === "end") {
-    ended = true;
-    terminal.options.disableStdin = true;
+  if (typeof data !== "string") {
     return;
   }
-  if (ended || typeof data !== "string" || !data.startsWith("output|")) {
+  const [action, id, payload] = data.split("|", 3);
+  if (action === "start" && id) {
+    startTerminal(id);
     return;
   }
 
-  if (!connected) {
-    connected = true;
-    terminal.options.disableStdin = false;
+  const session = active;
+  if (!session || session.id !== id) {
+    return;
   }
-  const bytes = Uint8Array.from(atob(data.slice(7)), (character) => character.charCodeAt(0));
-  terminal.write(bytes, () => bridge.postMessage("output-consumed"));
+  if (action === "reset") {
+    resetTerminal();
+    return;
+  }
+  if (action === "end") {
+    session.ending = true;
+    session.terminal.options.disableStdin = true;
+    return;
+  }
+  if (action !== "output" || !payload) {
+    return;
+  }
+
+  if (!session.connected && !session.ending) {
+    session.connected = true;
+    session.terminal.options.disableStdin = false;
+  }
+  const bytes = Uint8Array.from(atob(payload), (character) => character.charCodeAt(0));
+  session.terminal.write(bytes, () => {
+    if (active === session) {
+      bridge.postMessage(`consumed|${id}`);
+    }
+  });
 });
 
-const resizeObserver = new ResizeObserver(() => {
-  if (!ended) {
-    fit.fit();
-  }
-});
-resizeObserver.observe(container);
-
-document.fonts.ready.then(() => {
-  fit.fit();
-  ready = true;
-  terminal.focus();
-  bridge.postMessage(`ready|${terminal.cols}|${terminal.rows}`);
-});
+bridge.postMessage("loaded");
