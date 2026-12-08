@@ -16,7 +16,7 @@ namespace TouPatientPilot
             int timeout;
             if (args.Length == 2 && args[0] == "--broker-worker"
                 && int.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out timeout)
-                && timeout >= 100 && timeout <= 300000)
+                && timeout >= 100 && timeout <= PatientLookupForm.MaximumLookupTimeoutMilliseconds)
                 return RunBrokerWorker(timeout);
             if (args.Length != 0)
                 return 2;

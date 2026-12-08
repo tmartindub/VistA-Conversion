@@ -12,6 +12,7 @@ namespace TouPatientPilot
     public partial class PatientLookupForm : Form
     {
         internal const int WorkerDeadlineExitCode = 124;
+        internal const int MaximumLookupTimeoutMilliseconds = 600000;
 
         private Process lookupWorker;
         private ConcurrentQueue<string> workerOutput;
@@ -21,17 +22,17 @@ namespace TouPatientPilot
         private LookupResult pendingResult;
         private LookupResult stoppedResult;
         private bool closeAfterWorker;
-        private int lookupTimeoutMilliseconds = 90000;
+        private int lookupTimeoutMilliseconds = 600000;
         private int connectedTimeoutMilliseconds = 18000;
 
-        [Category("Lookup"), DefaultValue(90000)]
-        [Description("Maximum total lookup time, including sign-in, in milliseconds (100 to 300000).")]
+        [Category("Lookup"), DefaultValue(600000)]
+        [Description("Maximum total lookup time, including sign-in, in milliseconds (100 to 600000).")]
         public int LookupTimeoutMilliseconds
         {
             get { return lookupTimeoutMilliseconds; }
             set
             {
-                if (value < 100 || value > 300000)
+                if (value < 100 || value > MaximumLookupTimeoutMilliseconds)
                     throw new ArgumentOutOfRangeException("value");
                 lookupTimeoutMilliseconds = value;
             }

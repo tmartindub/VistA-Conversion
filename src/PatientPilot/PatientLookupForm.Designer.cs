@@ -90,7 +90,7 @@ namespace TouPatientPilot
             this.cancelButton.Click += new System.EventHandler(this.CancelButton_Click);
             this.lookupTimer.Interval = 100;
             this.lookupTimer.Tick += new System.EventHandler(this.LookupTimer_Tick);
-            this.LookupTimeoutMilliseconds = 90000;
+            this.LookupTimeoutMilliseconds = 600000;
             this.ConnectedTimeoutMilliseconds = 18000;
             this.AcceptButton = this.lookupButton;
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
