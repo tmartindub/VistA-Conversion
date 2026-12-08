@@ -169,6 +169,30 @@ namespace VistaStartup
                 && number > 0 && value[0] != '0';
         }
 
+        internal static string ReadOptionReport(string response)
+        {
+            if (string.IsNullOrEmpty(response) || response.Length > MaxReplyLength)
+                throw InvalidResponse();
+            string[] fields = response.TrimEnd('\r', '\n').Split('|');
+            if (fields.Length != 4 || fields[0] != "REPORT" || fields[1] != "1")
+                throw InvalidResponse();
+            if (fields[2] == "OK" && fields[3].Length > 0)
+                return Decode(fields[3]);
+            if (fields[3].Length == 0)
+            {
+                switch (fields[2])
+                {
+                    case "NO_ACCESS": return "This option is unavailable for the signed-in user.";
+                    case "INVALID": return "Enter a valid value for this option.";
+                    case "NOT_FOUND": return "No matching entry was found.";
+                    case "TOO_LARGE": return "The report is too large to display in this window.";
+                    case "ERROR": return "VistA could not complete the report.";
+                    case "UNAVAILABLE": return "This entry is unavailable in the desktop report.";
+                }
+            }
+            throw InvalidResponse();
+        }
+
         private static bool ValidMessageId(string value, out long id)
         {
             return long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out id)

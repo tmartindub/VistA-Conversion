@@ -26,10 +26,12 @@ namespace VistaStartup
         }
 
         internal VistaPatientInquiryForm(Func<string, Task<PatientSearchResult>> search,
-            Func<int, Task<PatientInquiryDetails>> read) : this()
+            Func<int, Task<PatientInquiryDetails>> read, string workflowTitle = null) : this()
         {
             this.search = search ?? throw new ArgumentNullException(nameof(search));
             this.read = read ?? throw new ArgumentNullException(nameof(read));
+            if (!string.IsNullOrWhiteSpace(workflowTitle))
+                Text = workflowTitle;
         }
 
         private void VistaPatientInquiryForm_Shown(object sender, EventArgs e)

@@ -110,10 +110,19 @@ namespace VistaStartup
             string error = ReadError(lines);
             if (error != null)
                 return new PatientInquiryDetails(string.Empty, error);
-            if (lines.Length != 2 || lines[0] != "PI|1|OK")
+            if (lines.Length != 2)
                 throw InvalidResponse();
 
             string[] row = lines[1].Split('|');
+            if (lines[0] == "PI|1|REPORT")
+            {
+                if (ReadPatientId(row, 4) != patientId)
+                    throw InvalidResponse();
+                return new PatientInquiryDetails(Decode(row[2], required: true), Decode(row[3], required: true, multiline: true));
+            }
+
+            if (lines[0] != "PI|1|OK")
+                throw InvalidResponse();
             if (ReadPatientId(row, 5) != patientId)
                 throw InvalidResponse();
 
@@ -142,7 +151,8 @@ namespace VistaStartup
                 case "PI|1|INVALID_QUERY": return "Enter a valid patient name.";
                 case "PI|1|NO_ACCESS": return "Patient Inquiry is unavailable for this session.";
                 case "PI|1|NOT_AVAILABLE": return "This patient record is unavailable.";
-                case "PI|1|ERROR": return "VistA could not complete Patient Inquiry. Please try again.";
+                case "PI|1|TOO_LARGE": return "The patient report is too large for this window.";
+                case "PI|1|ERROR": return "VistA could not complete the patient request. Please try again.";
                 default: return null;
             }
         }
@@ -156,15 +166,15 @@ namespace VistaStartup
             return id;
         }
 
-        private static string Decode(string value, bool required = false)
+        private static string Decode(string value, bool required = false, bool multiline = false)
         {
             try
             {
                 string field = Utf8.GetString(ReadBase64(value));
-                if (field.Length > 128 || (required && string.IsNullOrWhiteSpace(field)))
+                if (field.Length > (multiline ? 6000 : 128) || (required && string.IsNullOrWhiteSpace(field)))
                     throw InvalidResponse();
                 foreach (char character in field)
-                    if (char.IsControl(character))
+                    if (char.IsControl(character) && !(multiline && (character == '\r' || character == '\n')))
                         throw InvalidResponse();
                 return field;
             }

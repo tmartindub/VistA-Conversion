@@ -69,6 +69,7 @@ internal static class KernelMenuTests
             ReadsOnlyTheMailManInboxCounts,
             RejectsInvalidMailManCounts,
             OpensOnlyTheExactPatientInquiryOption,
+            OpensOnlyMappedReportAndComposeOptions,
             OpensPatientInquiryFromVerifiedJump,
             RejectsUnavailableOrChangedPatientInquiry,
             ReadsAllPagesInEdgeOrder,
@@ -662,9 +663,9 @@ internal static class KernelMenuTests
         var page = navigation.OpenGroup(VistaMenuGroup.Primary);
         Require(calls == 0, "Opening the menu fetched the inbox before selection.");
         var reader = navigation.Submit("RML");
-        Require(reader.OpensMailReader && reader.Title == page.Title && !reader.EndsSession && calls == 0,
+        Require(reader.WorkflowOption == "XMREAD" && reader.Title == page.Title && !reader.EndsSession && calls == 0,
             "RML did not open the message reader without querying the NML counts.");
-        Require(navigation.Select(page.Choices.Last()).OpensMailReader,
+        Require(navigation.Select(page.Choices.Last()).WorkflowOption == "XMREAD",
             "Clicking Read/Manage Messages did not open the same reader.");
         Require(navigation.Submit("NML").Status == "IN basket has 7 messages, including 2 new." && calls == 1,
             "The MailMan synonym did not display the exact counts.");
@@ -710,32 +711,53 @@ internal static class KernelMenuTests
             return group == VistaMenuGroup.Secondary ? dental : Denied;
         });
         var root = navigation.OpenGroup(VistaMenuGroup.Primary);
-        Require(!root.OpensPatientInquiry, "Displaying the menu opened Patient Inquiry.");
+        Require(root.WorkflowOption == null, "Displaying the menu opened Patient Inquiry.");
 
         var typed = navigation.Submit("Patient Inquiry");
-        Require(typed.OpensPatientInquiry && typed.PatientInquiryOption == "DG PATIENT INQUIRY"
-            && !typed.OpensMailReader && !typed.EndsSession && typed.Title == root.Title,
+        Require(typed.WorkflowOption == "DG PATIENT INQUIRY"
+            && !typed.EndsSession && typed.Title == root.Title,
             "The typed display name did not open Patient Inquiry within the current session.");
-        Require(navigation.Submit("pi").OpensPatientInquiry, "The Patient Inquiry synonym did not open the inquiry.");
+        Require(navigation.Submit("pi").WorkflowOption == "DG PATIENT INQUIRY", "The Patient Inquiry synonym did not open the inquiry.");
 
         var ambiguous = navigation.Submit("Patient In");
-        Require(ambiguous.ShowsMatches && ambiguous.Choices.Count == 2 && !ambiguous.OpensPatientInquiry,
+        Require(ambiguous.ShowsMatches && ambiguous.Choices.Count == 2 && ambiguous.WorkflowOption == null,
             "An ambiguous prefix opened Patient Inquiry before the user chose an option.");
         Require(navigation.Select(ambiguous.Choices.Single(choice => choice.OptionName == "DG PATIENT INQUIRY"))
-            .OpensPatientInquiry, "Selecting the authorized inquiry from the matches did not open it.");
+            .WorkflowOption == "DG PATIENT INQUIRY", "Selecting the authorized inquiry from the matches did not open it.");
 
         var similar = navigation.Submit("Patient Inquiry History");
-        Require(!similar.OpensPatientInquiry && similar.Status == "Patient Inquiry History is currently unavailable.",
+        Require(similar.WorkflowOption == null && similar.Status == "Patient Inquiry History is currently unavailable.",
             "A similarly named legacy program opened Patient Inquiry.");
 
         var dentalMenu = navigation.OpenGroup(VistaMenuGroup.Secondary);
-        Require(!dentalMenu.OpensPatientInquiry, "Displaying the Dental menu opened Patient Inquiry.");
+        Require(dentalMenu.WorkflowOption == null, "Displaying the Dental menu opened Patient Inquiry.");
         var dentalTyped = navigation.Submit("2");
-        Require(dentalTyped.OpensPatientInquiry && dentalTyped.PatientInquiryOption == "DENTPAT INQ",
+        Require(dentalTyped.WorkflowOption == "DENTPAT INQ",
             "The Dental mnemonic did not open Patient Inquiry with its exact option name.");
         var dentalClicked = navigation.Select(dentalMenu.Choices.Single());
-        Require(dentalClicked.OpensPatientInquiry && dentalClicked.PatientInquiryOption == "DENTPAT INQ",
+        Require(dentalClicked.WorkflowOption == "DENTPAT INQ",
             "Selecting the Dental card did not preserve its exact option name.");
+    }
+
+    private static void OpensOnlyMappedReportAndComposeOptions()
+    {
+        const string menu =
+            "MENU|1|OK|Workflow fixtures|\r\n" +
+            "ITEM|1|R|SEND|Send a Message|LEGACY|XMSEND|\r\n" +
+            "ITEM|2|R|BASK|Mailbox Contents List|LEGACY|XMBASKLIST|\r\n" +
+            "ITEM|3|R|ACT|Active Listing of Patient Reactions|LEGACY|GMRA PRINT-ACTIVE LISTING|\r\n" +
+            "ITEM|4|R|EDIT|Edit Patient Reaction Data|LEGACY|GMRA PATIENT A/AR EDIT|\r\n" +
+            "ITEM|5|R|QSM|Query/Search for Messages|LEGACY|XMSEARCH|\r\n" +
+            "ITEM|6|I|OI|Option Function Inquiry|LEGACY|XUINQUIRE|\r\n";
+        var navigation = new VistaMenuNavigation((group, path, offset) => menu);
+        VistaMenuPage page = navigation.OpenGroup(VistaMenuGroup.Primary);
+        Require(page.WorkflowOption == null, "Displaying the menu launched a workflow.");
+        Require(navigation.Submit("send").WorkflowOption == "XMSEND", "The Send synonym did not open composition.");
+        Require(navigation.Select(page.Choices[1]).WorkflowOption == "XMBASKLIST", "The mailbox report did not open.");
+        Require(navigation.Submit("act").WorkflowOption == "GMRA PRINT-ACTIVE LISTING", "The active allergy report did not open.");
+        Require(navigation.Submit("edit").WorkflowOption == null, "An unimplemented chart edit opened a reporting form.");
+        Require(navigation.Submit("QSM").WorkflowOption == "XMSEARCH", "The MailMan subject search did not open.");
+        Require(navigation.Submit("OI").WorkflowOption == "XUINQUIRE", "The Kernel option inquiry did not open.");
     }
 
     private static void OpensPatientInquiryFromVerifiedJump()
@@ -756,7 +778,7 @@ internal static class KernelMenuTests
         });
         navigation.OpenGroup(VistaMenuGroup.Primary);
         var opened = navigation.Submit("^Patient Inquiry");
-        Require(opened.OpensPatientInquiry && opened.Title == "Registration" && !opened.ShowsMatches,
+        Require(opened.WorkflowOption == "DG PATIENT INQUIRY" && opened.Title == "Registration" && !opened.ShowsMatches,
             "The verified Patient Inquiry jump did not open the inquiry from its parent menu.");
         Require(requests.SequenceEqual(new[] { "Primary:", "Primary:1" }),
             "The jump did not revalidate the inquiry's parent and edge.");
@@ -769,7 +791,7 @@ internal static class KernelMenuTests
             "ITEM|8|R|PI|Patient Inquiry|UNAVAILABLE|DG PATIENT INQUIRY|OUT_OF_ORDER\r\n";
         var direct = new VistaMenuNavigation((group, path, offset) => header + restricted);
         var menu = direct.OpenGroup(VistaMenuGroup.Primary);
-        Require(!direct.Submit("PI").OpensPatientInquiry && !direct.Select(menu.Choices.Single()).OpensPatientInquiry,
+        Require(direct.Submit("PI").WorkflowOption == null && direct.Select(menu.Choices.Single()).WorkflowOption == null,
             "A restricted Patient Inquiry opened from the menu.");
 
         const string inquiryJump =
@@ -786,7 +808,7 @@ internal static class KernelMenuTests
                 path.Length == 0 ? PrimaryMenu : refreshed, search: (query, offset) => inquiryJump);
             var root = navigation.OpenGroup(VistaMenuGroup.Primary);
             var rejected = navigation.Submit("^Patient Inquiry");
-            Require(!rejected.OpensPatientInquiry && rejected.Title == root.Title &&
+            Require(rejected.WorkflowOption == null && rejected.Title == root.Title &&
                 !string.IsNullOrWhiteSpace(rejected.Status),
                 "A denied, restricted, renamed, or moved inquiry started from a stale jump.");
         }

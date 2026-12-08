@@ -1,0 +1,88 @@
+ROUTINE ZVCMQUERY [Type=MAC]
+ZVCMQUERY ; VistA Conversion - read-only MailMan subject search
+ Q
+ ;
+SEARCH(REPLY,WIRE) ; RPC ZVC MAIL QUERY
+ N U,DT,CRLF,MAILBOX,QUERY,STATE,OCTETS,ISID
+ S U="^",DT=$$DT^XLFDT,CRLF=$C(13,10),REPLY="REPORT|1|NO_ACCESS|"
+ I '$$AUTHORIZED() Q
+ S MAILBOX=$G(^XMB(3.7,DUZ,0)) Q:MAILBOX=""
+ S REPLY="REPORT|1|INVALID|"
+ I '$$DECODE^ZVCPAT($G(WIRE),.QUERY) Q
+ I QUERY?.E1C.E Q
+ S ISID=(QUERY?1"#"1.N)
+ I ISID,($L(QUERY)>16)!($E(QUERY,2)="0") Q
+ S STATE="OK",OCTETS=""
+ ; A called routine can change $TEST, so dispatch using the saved mode.
+ I ISID D MESSAGE($E(QUERY,2,*))
+ I 'ISID D SUBJECTS(QUERY)
+ I STATE'="OK" S REPLY="REPORT|1|"_STATE_"|" Q
+ S REPLY="REPORT|1|OK|"_$TR($SYSTEM.Encryption.Base64Encode(OCTETS),CRLF)
+ Q
+ ;
+SUBJECTS(QUERY) ; The native S mode matches the original subject case-sensitively.
+ N MATCHES,ERRORS,FLAGS,INDEX,ID,NODE,SUBJECT,COUNT
+ I ($L(QUERY)<3)!($L(QUERY)>30)!(QUERY[U)!($TR(QUERY," ")="") S STATE="INVALID" Q
+ S FLAGS=$S($P(MAILBOX,U,13)="N":"MBQ",1:"MQ")
+ ; Leave FileMan's MESSAGE file screen enabled. This just narrows its results.
+ D LIST^DIC(3.9,"","@",FLAGS,65,"",QUERY,"B","I $$ALLOWED^ZVCMQUERY(Y)","","MATCHES","ERRORS")
+ I $D(ERRORS("DIERR")) S STATE="ERROR" Q
+ I +$P($G(MATCHES("DILIST",0)),U,3) S STATE="TOO_LARGE" Q
+ D ADD("MailMan subject search"_CRLF_"Subject starts with: "_QUERY_CRLF_"Enter # followed by a message ID to read it."_CRLF)
+ S (INDEX,COUNT)=0
+ F  S INDEX=$O(MATCHES("DILIST",2,INDEX)) Q:'INDEX  D  Q:STATE'="OK"
+ . S ID=MATCHES("DILIST",2,INDEX)
+ . Q:'$$ALLOWED(ID,.NODE)
+ . S SUBJECT=$$SUBJ^XMXUTIL2(NODE)
+ . Q:$E(SUBJECT,1,$L(QUERY))'=QUERY
+ . I COUNT=64 S STATE="TOO_LARGE" Q
+ . D ADD(CRLF_"["_ID_"]  "_$$TEXT($$DATE^XMXUTIL2(NODE,1))_"  "_$$TEXT($$FROM^XMXUTIL2(NODE))_"  "_$$TEXT(SUBJECT))
+ . S COUNT=COUNT+1
+ I STATE="OK",'COUNT D ADD(CRLF_"No matching messages.")
+ Q
+ ;
+MESSAGE(ID) ; Only ordinary original text, with no read/recipient changes.
+ N ERRORS,SELECTED,NODE,XMZ,XMPOS,XMRG,XMER,LINE
+ I $E(ID)="0" S STATE="INVALID" Q
+ S SELECTED=$$FIND1^DIC(3.9,"","X",$C(96)_ID,"B","I $$ALLOWED^ZVCMQUERY(Y)","ERRORS")
+ I $D(ERRORS("DIERR"))!(SELECTED'=ID) S STATE="ERROR" Q
+ I '$$ALLOWED(ID,.NODE) S STATE="ERROR" Q
+ I $D(^XMB(3.9,ID,"K"))!($P(NODE,U,10)'="") S STATE="ERROR" Q
+ I ($TR($P(NODE,U,7),"P")'="")!$$PAKMAN^XMXSEC1(ID,NODE) S STATE="ERROR" Q
+ D ADD("Message ["_ID_"]"_CRLF_"Subject: "_$$TEXT($$SUBJ^XMXUTIL2(NODE)))
+ D ADD(CRLF_"From: "_$$TEXT($$FROM^XMXUTIL2(NODE))_CRLF_"Sent: "_$$TEXT($$DATE^XMXUTIL2(NODE,1))_CRLF)
+ S XMZ=ID,XMPOS=0
+ F  Q:STATE'="OK"  S LINE=$$READ^XMGAPI1() Q:XMER=-1  D ADD(CRLF_$$TEXT(LINE))
+ I STATE="OK",'$$ALLOWED(ID,.NODE) S STATE="ERROR"
+ Q
+ ;
+ALLOWED(ID,NODE) ; Stored access checks without ACCESS2's recipient creation on own sent mail.
+ N MINIMUM
+ I (ID'?1.15N)!($E(ID)="0") Q 0
+ S NODE=$G(^XMB(3.9,ID,0)) Q:NODE="" 0
+ I ($P(NODE,U,7)="S")!$P(NODE,U,8)!($P(NODE,U)?1"R".N) Q 0
+ S MINIMUM=+$P($G(^XMB(3.7,DUZ,0)),U,7)
+ I MINIMUM,+$P($G(^XMB(3.9,ID,.6)),U)<MINIMUM,'$D(^XMB(3.7,"M",ID,DUZ)) Q 0
+ Q ($P(NODE,U,2)=DUZ)!$D(^XMB(3.9,ID,1,"C",DUZ))!$D(^XMB(3.9,ID,"* (Broadcast to all local user"))
+ ;
+AUTHORIZED()
+ N MENU,OPTION
+ I ($G(DUZ)'?1.10N)!($G(DUZ)'>0) Q 0
+ I +$$ACTIVE^XUSER(DUZ)'>0 Q 0
+ S MENU=+$O(^DIC(19,"B","XMUSER",0)),OPTION=+$O(^DIC(19,"B","XMSEARCH",0))
+ I 'MENU!'OPTION Q 0
+ I '+$O(^DIC(19,MENU,10,"B",OPTION,0)) Q 0
+ I $$CHECK^ZVCMENU(OPTION)'=OPTION Q 0
+ I (+$$ACCESS^XQCHK(DUZ,OPTION)'>0) Q 0
+ Q $$REACHABLE^ZVCPAT(OPTION)
+ ;
+ADD(LINE)
+ N BYTES
+ I STATE'="OK" Q
+ S BYTES=$ZCONVERT(LINE,"O","UTF8")
+ I ($L(OCTETS)+$L(BYTES))>6135 S STATE="TOO_LARGE" Q
+ S OCTETS=OCTETS_BYTES
+ Q
+ ;
+TEXT(VALUE) ; Prevent formatted fields from injecting additional report lines.
+ Q $$CTRL^XMXUTIL1(VALUE)

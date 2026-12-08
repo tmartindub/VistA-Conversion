@@ -115,10 +115,30 @@ namespace VistaStartup
                             return outcome;
 
                         using (var form = new VistaMenuForm(session.FirstPage, session.OpenGroup, session.Submit,
-                            session.Select, session.Breadcrumb, session.Back, session.TurnMatchPage,
-                            () => new VistaMailReaderForm(session.ListMail, session.ReadMail),
-                            option => new VistaPatientInquiryForm(query => session.SearchPatients(query, option),
-                                id => session.InquirePatient(id, option))))
+                            session.Select, session.Breadcrumb, session.Back, session.TurnMatchPage, option =>
+                            {
+                                switch (option)
+                                {
+                                    case "XMREAD": return new VistaMailReaderForm(session.ListMail, session.ReadMail);
+                                    case "XMSEND": return new VistaMailComposeForm(session.FindMailRecipients, session.SendMail);
+                                    case "XMBASKLIST":
+                                        return new VistaOptionReportForm("Mailbox Contents List", "Basket name (blank for all, ? for names)",
+                                            session.ReadMailboxContents);
+                                    case "XMSEARCH":
+                                        return new VistaOptionReportForm("Query/Search for Messages", "Subject prefix or #message ID",
+                                            session.SearchMail);
+                                    case "XUINQUIRE":
+                                        return new VistaOptionReportForm("Option Function Inquiry", "Formal option name",
+                                            session.InquireOption);
+                                    case "DG PATIENT INQUIRY":
+                                    case "DENTPAT INQ":
+                                    case "GMRA PRINT-ACTIVE LISTING":
+                                        return new VistaPatientInquiryForm(query => session.SearchPatients(query, option),
+                                            id => session.InquirePatient(id, option),
+                                            option == "GMRA PRINT-ACTIVE LISTING" ? "Active Listing of Patient Reactions" : null);
+                                    default: return null;
+                                }
+                            }))
                         {
                             form.Shown += (sender, e) => menuReady.Set();
                             Application.Run(form);

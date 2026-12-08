@@ -19,6 +19,13 @@
     <Compile Include="Program.cs" />
     <Compile Include="VistaBrokerMenuSession.cs" />
     <Compile Include="MailManReader.cs" />
+    <Compile Include="MailManCompose.cs" />
+    <Compile Include="VistaMailComposeForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="VistaMailComposeForm.Designer.cs">
+      <DependentUpon>VistaMailComposeForm.cs</DependentUpon>
+    </Compile>
     <Compile Include="VistaMailReaderForm.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -31,6 +38,12 @@
     </Compile>
     <Compile Include="VistaPatientInquiryForm.Designer.cs">
       <DependentUpon>VistaPatientInquiryForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="VistaOptionReportForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="VistaOptionReportForm.Designer.cs">
+      <DependentUpon>VistaOptionReportForm.cs</DependentUpon>
     </Compile>
     <Compile Include="VistaMenuNavigation.cs" />
     <Compile Include="VistaMenuForm.cs">

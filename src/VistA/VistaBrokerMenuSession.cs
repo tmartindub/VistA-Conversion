@@ -18,6 +18,11 @@ namespace VistaStartup
         private const string ReadInboxProcedure = "ZVC MAIL IN SUMMARY";
         private const string ListInboxProcedure = "ZVC MAIL IN LIST";
         private const string ReadMessageProcedure = "ZVC MAIL READ";
+        private const string ListMailRecipientsProcedure = "ZVC MAIL RECIPIENTS";
+        private const string SendMailProcedure = "ZVC MAIL SEND";
+        private const string MailboxContentsProcedure = "ZVC MAIL BASKET CONTENTS";
+        private const string SearchMailProcedure = "ZVC MAIL QUERY";
+        private const string InquireOptionProcedure = "ZVC OPTION INQUIRY";
         private const string SearchPatientsProcedure = "ZVC PATIENT SEARCH";
         private const string InquirePatientProcedure = "ZVC PATIENT INQUIRE";
         private const int NativeCallDeadlineMilliseconds = 35000;
@@ -83,6 +88,22 @@ namespace VistaStartup
             Request(() => MailManReader.ReadMessage(entry, after => CallProcedure(ReadMessageProcedure,
                 entry.Sequence.ToString(CultureInfo.InvariantCulture), entry.Id.ToString(CultureInfo.InvariantCulture),
                 after.ToString(CultureInfo.InvariantCulture))));
+
+        internal Task<MailRecipientSearch> FindMailRecipients(string query) =>
+            Request(() => MailManCompose.ReadRecipients(
+                CallProcedure(ListMailRecipientsProcedure, MailManCompose.EncodeRecipientQuery(query))));
+
+        internal Task<MailSendResult> SendMail(int recipient, string subject, string body) =>
+            Request(() => MailManCompose.ReadSend(
+                CallProcedure(SendMailProcedure, MailManCompose.SendParameters(recipient, subject, body))));
+
+        internal Task<string> ReadMailboxContents(string basket) => OpenReport(MailboxContentsProcedure, basket);
+        internal Task<string> SearchMail(string query) => OpenReport(SearchMailProcedure, query);
+        internal Task<string> InquireOption(string option) => OpenReport(InquireOptionProcedure, option);
+
+        private Task<string> OpenReport(string procedure, string input) =>
+            Request(() => MailManReader.ReadOptionReport(
+                CallProcedure(procedure, Convert.ToBase64String(Encoding.UTF8.GetBytes(input)))));
 
         internal Task<PatientSearchResult> SearchPatients(string query, string option) =>
             Request(() => PatientInquiry.ReadSearch(

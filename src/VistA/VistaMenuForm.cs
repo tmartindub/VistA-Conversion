@@ -13,8 +13,7 @@ namespace VistaStartup
         private readonly Func<int, Task<VistaMenuPage>> breadcrumb;
         private readonly Func<Task<VistaMenuPage>> back;
         private readonly Func<bool, Task<VistaMenuPage>> turnMatchPage;
-        private readonly Func<VistaMailReaderForm> createMailReader;
-        private readonly Func<string, VistaPatientInquiryForm> createPatientInquiry;
+        private readonly Func<string, Form> createWorkflow;
         private VistaMenuPage currentPage;
         private bool requestInProgress;
         private bool sessionEnded;
@@ -27,8 +26,8 @@ namespace VistaStartup
         internal VistaMenuForm(VistaMenuPage firstPage, Func<VistaMenuGroup, Task<VistaMenuPage>> openGroup,
             Func<string, Task<VistaMenuPage>> submit, Func<VistaMenuChoice, Task<VistaMenuPage>> select,
             Func<int, Task<VistaMenuPage>> breadcrumb, Func<Task<VistaMenuPage>> back,
-            Func<bool, Task<VistaMenuPage>> turnMatchPage = null, Func<VistaMailReaderForm> createMailReader = null,
-            Func<string, VistaPatientInquiryForm> createPatientInquiry = null) : this()
+            Func<bool, Task<VistaMenuPage>> turnMatchPage = null,
+            Func<string, Form> createWorkflow = null) : this()
         {
             this.openGroup = openGroup ?? throw new ArgumentNullException(nameof(openGroup));
             this.submit = submit ?? throw new ArgumentNullException(nameof(submit));
@@ -36,8 +35,7 @@ namespace VistaStartup
             this.breadcrumb = breadcrumb ?? throw new ArgumentNullException(nameof(breadcrumb));
             this.back = back ?? throw new ArgumentNullException(nameof(back));
             this.turnMatchPage = turnMatchPage;
-            this.createMailReader = createMailReader;
-            this.createPatientInquiry = createPatientInquiry;
+            this.createWorkflow = createWorkflow;
             DisplayPage(firstPage ?? throw new ArgumentNullException(nameof(firstPage)));
             SetNavigationEnabled(true);
         }
@@ -221,10 +219,9 @@ namespace VistaStartup
                 }
                 DisplayPage(nextPage);
                 optionTextBox.Clear();
-                if (nextPage.OpensMailReader || nextPage.OpensPatientInquiry)
+                if (nextPage.WorkflowOption != null)
                 {
-                    using (Form workflow = nextPage.OpensMailReader ? (Form)createMailReader?.Invoke()
-                        : createPatientInquiry?.Invoke(nextPage.PatientInquiryOption))
+                    using (Form workflow = createWorkflow?.Invoke(nextPage.WorkflowOption))
                     {
                         if (workflow == null)
                             throw new InvalidOperationException("The VistA workflow is unavailable.");

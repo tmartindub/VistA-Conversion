@@ -1,0 +1,36 @@
+ROUTINE ZVCADR [Type=MAC]
+ZVCADR ; VistA Conversion - active local patient reactions
+ Q
+ ;
+REPORT(REPLY,ID,NAME) ; Internal call after ZVCPAT has checked access and the selected patient.
+ N DFN,GMRA,GMRAL,GMA,ASSESSMENT,ITEM,DATA,SIGN,VALUE,TYPE,CRLF,REPORT,TOOLONG,ROW
+ S DFN=ID,GMRA="0^0^111^0",CRLF=$C(13,10),REPLY="PI|1|ERROR"
+ S ASSESSMENT=$$NKA^GMRANKA(DFN)
+ S REPORT="",TOOLONG=0
+ I ASSESSMENT="" S REPORT="No allergy assessment is recorded."
+ I ASSESSMENT=0,ASSESSMENT'="" S REPORT="No known allergies or adverse reactions."
+ I ASSESSMENT=1 D
+ . D EN2^GMRADPT
+ . S ITEM=0
+ . F  S ITEM=$O(GMRAL(ITEM)) Q:'ITEM!TOOLONG  D
+ . . S DATA=$G(GMRAL(ITEM))
+ . . Q:$P(DATA,U)'=DFN
+ . . Q:'$P($G(^GMR(120.8,ITEM,0)),U,12)  ; The installed Active Listing displays signed records.
+ . . S TYPE=$$OUTTYPE^GMRAUTL($P(DATA,U,7))
+ . . I REPORT'="" S REPORT=REPORT_CRLF_CRLF
+ . . S REPORT=REPORT_$P(DATA,U,2)_CRLF_"Type: "_TYPE_"   Verified: "_$S($P(DATA,U,4)=1:"Yes",1:"No")
+ . . I $P(DATA,U,10)'="" S REPORT=REPORT_"   "_$P($P(DATA,U,10),";")
+ . . S SIGN=0
+ . . F  S SIGN=$O(GMRAL(ITEM,"S",SIGN)) Q:'SIGN  D  Q:TOOLONG
+ . . . S VALUE=$G(GMRAL(ITEM,"S",SIGN))
+ . . . I $P(VALUE,U)'="" S REPORT=REPORT_CRLF_"  "_$P(VALUE,U)_$S($P(VALUE,U,2)>0:" ("_$$FMTE^XLFDT($P(VALUE,U,2),1)_")",1:"")
+ . . . S TOOLONG=$L($ZCONVERT(REPORT,"O","UTF8"))>5900
+ . . I $L($ZCONVERT(REPORT,"O","UTF8"))>5900 S TOOLONG=1
+ . I REPORT="" S REPORT="No signed active reactions are on file."
+ I REPORT="" Q
+ I TOOLONG S REPLY="PI|1|TOO_LARGE" Q
+ I '$$AVAILABLE^ZVCPAT(ID) S REPLY="PI|1|NOT_AVAILABLE" Q
+ S ROW="P|"_ID_"|"_$$ENCODE^ZVCPAT(NAME)_"|"_$$ENCODE^ZVCPAT(REPORT)
+ I ($L(ROW)+13)>8192 S REPLY="PI|1|TOO_LARGE" Q
+ S REPLY="PI|1|REPORT"_CRLF_ROW
+ Q
