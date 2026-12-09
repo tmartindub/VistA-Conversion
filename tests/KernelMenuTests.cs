@@ -852,7 +852,15 @@ internal static class KernelMenuTests
             "ITEM|35|R|SHOWTPL|List all Menu Templates|LEGACY|XQTSHO|\r\n" +
             "ITEM|36|R|LISTTPL|Show all options in a Menu Template|LEGACY|XQTLIST|\r\n" +
             "ITEM|37|A|BADTPL|Changed template option type|LEGACY|XQTLIST|\r\n" +
-            "ITEM|38|A|MANUAL|Manual for MailMan Users|LEGACY|XMHELP-ON-LINE-USER_MANUAL|\r\n";
+            "ITEM|38|A|MANUAL|Manual for MailMan Users|LEGACY|XMHELP-ON-LINE-USER_MANUAL|\r\n" +
+            "ITEM|39|A|NETHELP|Network Help|LEGACY|XMNETHELP|\r\n" +
+            "ITEM|40|A|LIBHELP|General Library Package Information|LEGACY|LBRY OVERVIEW|\r\n" +
+            "ITEM|41|A|SERHELP|General Serials Control Information|LEGACY|LBRY OVERVIEW #2|\r\n" +
+            "ITEM|42|R|BADLIBHELP|Changed Library help option type|LEGACY|LBRY OVERVIEW|\r\n" +
+            "ITEM|43|R|DEVSCHED|Display Specific Device PM Schedule|LEGACY|ENPM1|\r\n" +
+            "ITEM|44|R|CATSCHED|Display Equipment Category PM Schedule|LEGACY|ENPM2|\r\n" +
+            "ITEM|45|R|PATCHINQ|Patch Inquiry|LEGACY|XTPM PATCH INQUIRY|\r\n" +
+            "ITEM|46|A|BADPM|Changed Engineering option type|LEGACY|ENPM1|\r\n";
         const string submenu = "MENU|1|OK|Submenu|\r\n";
         var navigation = new VistaMenuNavigation((group, path, offset) =>
             group == VistaMenuGroup.Primary && path.Length == 0 ? menu :
@@ -876,7 +884,13 @@ internal static class KernelMenuTests
             new { Command = "MAILQA", Name = "XMHELPQUEST", Label = "Questions and Answers on MailMan" },
             new { Command = "MAILMANAGER", Name = "XMMGR-HELP", Label = "New Features for Managing MailMan" },
             new { Command = "SHOWTPL", Name = "XQTSHO", Label = "List all Menu Templates" },
-            new { Command = "LISTTPL", Name = "XQTLIST", Label = "Show all options in a Menu Template" }
+            new { Command = "LISTTPL", Name = "XQTLIST", Label = "Show all options in a Menu Template" },
+            new { Command = "NETHELP", Name = "XMNETHELP", Label = "Network Help" },
+            new { Command = "LIBHELP", Name = "LBRY OVERVIEW", Label = "General Library Package Information" },
+            new { Command = "SERHELP", Name = "LBRY OVERVIEW #2", Label = "General Serials Control Information" },
+            new { Command = "DEVSCHED", Name = "ENPM1", Label = "Display Specific Device PM Schedule" },
+            new { Command = "CATSCHED", Name = "ENPM2", Label = "Display Equipment Category PM Schedule" },
+            new { Command = "PATCHINQ", Name = "XTPM PATCH INQUIRY", Label = "Patch Inquiry" }
         })
         {
             var typed = navigation.Submit(workflow.Command);
@@ -897,7 +911,7 @@ internal static class KernelMenuTests
         foreach (string prompt in new[]
         {
             "TR", "SC", "ED", "INQ", "PRT", "RUN", "EXT", "PGM", "UCI", "ID", "LOCK", "RPC", "SRV", "PROT",
-            "HANDOFF", "WRONGTYPE", "BADTPL", "MANUAL"
+            "HANDOFF", "WRONGTYPE", "BADTPL", "MANUAL", "BADLIBHELP", "BADPM"
         })
         {
             var unsupported = navigation.Submit(prompt);

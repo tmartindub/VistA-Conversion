@@ -228,29 +228,48 @@ namespace VistaStartup
                 }
                 if (choice.OptionName == "XMNEW" && readInbox != null)
                     return Page(InboxStatus(readInbox()), shownChoices, showsMatches);
-                if (choice.OptionType == 'R' && (choice.OptionName == "XQTSHO" || choice.OptionName == "XQTLIST"))
+                if (choice.OptionType == 'R' && InlineReportTitle(choice.OptionName) != null)
                     return Page("", shownChoices, showsMatches, workflowOption: choice.OptionName);
-                if (choice.OptionType == 'A')
-                {
-                    switch (choice.OptionName)
-                    {
-                        case "XUTIME":
-                        case "XUUSERHELP":
-                        case "XUVERSIONEW-HELP":
-                        case "XUSERWHERE":
-                        case "XM-NEW-FEATURES":
-                        case "XMHELPALL":
-                        case "XMHELPQUEST":
-                        case "XMMGR-HELP":
-                        case "DILIST":
-                            return Page("", shownChoices, showsMatches, workflowOption: choice.OptionName);
-                    }
-                }
+                if (choice.OptionType == 'A' && (choice.OptionName == "DILIST"
+                    || KernelInformationTitle(choice.OptionName) != null))
+                    return Page("", shownChoices, showsMatches, workflowOption: choice.OptionName);
                 return Page(choice.Text + " is currently unavailable.", shownChoices, showsMatches);
             }
             string edge = choice.Edge.ToString(CultureInfo.InvariantCulture);
             string path = choice.ParentPath.Length == 0 ? edge : choice.ParentPath + "," + edge;
             return ChangeBranch(choice.Group, path, choice.Breadcrumbs);
+        }
+
+        internal static string KernelInformationTitle(string option)
+        {
+            switch (option)
+            {
+                case "XUTIME": return "Time";
+                case "XUUSERHELP": return "User Help";
+                case "XUVERSIONEW-HELP": return "Kernel New Features";
+                case "XUSERWHERE": return "Where am I?";
+                case "XM-NEW-FEATURES": return "New Features in MailMan";
+                case "XMHELPALL": return "General MailMan Information";
+                case "XMHELPQUEST": return "Questions and Answers on MailMan";
+                case "XMMGR-HELP": return "New Features for Managing MailMan";
+                case "XMNETHELP": return "Network Help";
+                case "LBRY OVERVIEW": return "General Library Package Information";
+                case "LBRY OVERVIEW #2": return "General Serials Control Information";
+                default: return null;
+            }
+        }
+
+        internal static string InlineReportTitle(string option)
+        {
+            switch (option)
+            {
+                case "XQTSHO": return "List all Menu Templates";
+                case "XQTLIST": return "Show all options in a Menu Template";
+                case "ENPM1": return "Display Specific Device PM Schedule";
+                case "ENPM2": return "Display Equipment Category PM Schedule";
+                case "XTPM PATCH INQUIRY": return "Patch Inquiry";
+                default: return null;
+            }
         }
 
         private VistaMenuPage Resolve(VistaMenuChoice[] matches)

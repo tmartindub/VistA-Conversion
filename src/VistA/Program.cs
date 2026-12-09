@@ -161,7 +161,7 @@ namespace VistaStartup
                                 default: return null;
                             }
                         }, session.SearchFileAttributes, session.ReadFileAttributes, session.ReadKernelInformation,
-                        session.ReadMenuTemplate))
+                        session.ReadInlineReport))
                     {
                         form.Shown += (sender, e) => menuReady.Set();
                         Application.Run(form);

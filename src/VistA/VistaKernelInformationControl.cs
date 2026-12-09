@@ -22,22 +22,12 @@ namespace VistaStartup
         internal event EventHandler CloseRequested;
         internal bool SessionEnded { get; private set; }
 
-        internal void BeginView(string option, Func<string, string, Task<KernelInformationPage>> read)
+        internal void BeginView(string option, string title, Func<string, string, Task<KernelInformationPage>> read)
         {
             ResetView();
             this.option = option;
             this.read = read;
-            switch (option)
-            {
-                case "XUTIME": titleLabel.Text = "Time"; break;
-                case "XUUSERHELP": titleLabel.Text = "User Help"; break;
-                case "XUVERSIONEW-HELP": titleLabel.Text = "Kernel New Features"; break;
-                case "XUSERWHERE": titleLabel.Text = "Where am I?"; break;
-                case "XM-NEW-FEATURES": titleLabel.Text = "New Features in MailMan"; break;
-                case "XMHELPALL": titleLabel.Text = "General MailMan Information"; break;
-                case "XMHELPQUEST": titleLabel.Text = "Questions and Answers on MailMan"; break;
-                case "XMMGR-HELP": titleLabel.Text = "New Features for Managing MailMan"; break;
-            }
+            titleLabel.Text = title;
             closeButton.Focus();
             _ = LoadPageAsync("0", false);
         }

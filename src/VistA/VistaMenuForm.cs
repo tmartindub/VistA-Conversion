@@ -17,7 +17,7 @@ namespace VistaStartup
         private readonly Func<string, string, Task<FileManFileSearch>> searchFiles;
         private readonly Func<string, string, Task<FileManFileDescription>> readFile;
         private readonly Func<string, string, Task<KernelInformationPage>> readKernelInformation;
-        private readonly Func<string, string, Task<string>> readMenuTemplate;
+        private readonly Func<string, string, Task<string>> readInlineReport;
         private UserControl activeOption;
         private VistaMenuPage currentPage;
         private bool requestInProgress;
@@ -35,7 +35,7 @@ namespace VistaStartup
             Func<string, Form> createWorkflow, Func<string, string, Task<FileManFileSearch>> searchFiles,
             Func<string, string, Task<FileManFileDescription>> readFile,
             Func<string, string, Task<KernelInformationPage>> readKernelInformation,
-            Func<string, string, Task<string>> readMenuTemplate) : this()
+            Func<string, string, Task<string>> readInlineReport) : this()
         {
             this.openGroup = openGroup ?? throw new ArgumentNullException(nameof(openGroup));
             this.submit = submit ?? throw new ArgumentNullException(nameof(submit));
@@ -47,7 +47,7 @@ namespace VistaStartup
             this.searchFiles = searchFiles ?? throw new ArgumentNullException(nameof(searchFiles));
             this.readFile = readFile ?? throw new ArgumentNullException(nameof(readFile));
             this.readKernelInformation = readKernelInformation ?? throw new ArgumentNullException(nameof(readKernelInformation));
-            this.readMenuTemplate = readMenuTemplate ?? throw new ArgumentNullException(nameof(readMenuTemplate));
+            this.readInlineReport = readInlineReport ?? throw new ArgumentNullException(nameof(readInlineReport));
             DisplayPage(firstPage ?? throw new ArgumentNullException(nameof(firstPage)));
             SetNavigationEnabled(true);
         }
@@ -245,21 +245,24 @@ namespace VistaStartup
                     ShowNativeOption(fileAttributes);
                     fileAttributes.BeginView(searchFiles, readFile);
                 }
-                else if (nextPage.WorkflowOption == "XUTIME" || nextPage.WorkflowOption == "XUUSERHELP"
-                    || nextPage.WorkflowOption == "XUVERSIONEW-HELP" || nextPage.WorkflowOption == "XUSERWHERE"
-                    || nextPage.WorkflowOption == "XM-NEW-FEATURES" || nextPage.WorkflowOption == "XMHELPALL"
-                    || nextPage.WorkflowOption == "XMHELPQUEST" || nextPage.WorkflowOption == "XMMGR-HELP")
+                else if (VistaMenuNavigation.KernelInformationTitle(nextPage.WorkflowOption) is string informationTitle)
                 {
                     ShowNativeOption(kernelInformation);
-                    kernelInformation.BeginView(nextPage.WorkflowOption, readKernelInformation);
+                    kernelInformation.BeginView(nextPage.WorkflowOption, informationTitle, readKernelInformation);
                 }
-                else if (nextPage.WorkflowOption == "XQTSHO" || nextPage.WorkflowOption == "XQTLIST")
+                else if (VistaMenuNavigation.InlineReportTitle(nextPage.WorkflowOption) is string reportTitle)
                 {
                     string option = nextPage.WorkflowOption;
-                    bool listOptions = option == "XQTLIST";
+                    string prompt = "";
+                    switch (option)
+                    {
+                        case "XQTLIST": prompt = "Menu template"; break;
+                        case "ENPM1": prompt = "Equipment ID"; break;
+                        case "ENPM2": prompt = "Equipment category"; break;
+                        case "XTPM PATCH INQUIRY": prompt = "Patch name"; break;
+                    }
                     ShowNativeOption(inlineReport);
-                    inlineReport.BeginView(listOptions ? "Show all options in a Menu Template" : "List all Menu Templates",
-                        listOptions ? "Menu template" : "", value => readMenuTemplate(option, value));
+                    inlineReport.BeginView(reportTitle, prompt, value => readInlineReport(option, value));
                 }
                 else if (nextPage.WorkflowOption != null)
                 {

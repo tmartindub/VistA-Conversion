@@ -15,6 +15,8 @@ namespace VistaStartup
         private const string FileDictionaryProcedure = "ZVC FILE DICTIONARY";
         private const string KernelInformationProcedure = "ZVC KERNEL READ";
         private const string MenuTemplateProcedure = "ZVC MENU TEMPLATE READ";
+        private const string EngineeringScheduleProcedure = "ZVC ENG PM READ";
+        private const string PatchInquiryProcedure = "ZVC PATCH INQUIRY";
         private const string ContextName = "ZVC VISTA WORKSPACE";
         private const string ReadMenuProcedure = "ZVC MENU READ";
         private const string SearchMenuProcedure = "ZVC MENU JUMP";
@@ -129,9 +131,26 @@ namespace VistaStartup
             Request(() => NativeOptionReader.ReadKernelInformation(CallProcedure(KernelInformationProcedure,
                 option, frame), option, frame));
 
-        internal Task<string> ReadMenuTemplate(string option, string input) =>
-            Request(() => MailManReader.ReadOptionReport(CallProcedure(MenuTemplateProcedure,
-                option, Convert.ToBase64String(Encoding.UTF8.GetBytes(input)))));
+        internal Task<string> ReadInlineReport(string option, string input)
+        {
+            string value = Convert.ToBase64String(Encoding.UTF8.GetBytes(input));
+            switch (option)
+            {
+                case "XQTSHO":
+                case "XQTLIST":
+                    return Request(() => MailManReader.ReadOptionReport(
+                        CallProcedure(MenuTemplateProcedure, option, value)));
+                case "ENPM1":
+                case "ENPM2":
+                    return Request(() => MailManReader.ReadOptionReport(
+                        CallProcedure(EngineeringScheduleProcedure, option, value)));
+                case "XTPM PATCH INQUIRY":
+                    return Request(() => MailManReader.ReadOptionReport(
+                        CallProcedure(PatchInquiryProcedure, value)));
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(option));
+            }
+        }
 
         internal Task<PatientSearchResult> SearchPatients(string query, string option) =>
             Request(() => PatientInquiry.ReadSearch(

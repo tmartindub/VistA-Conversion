@@ -208,3 +208,28 @@ The Broad and Limited TOU test roles can reach New Features in MailMan (`XM-NEW-
 **List all Menu Templates (`XQTSHO`)** opens directly and shows the signed-in user's template names with up to two saved-option labels per preview. **Show all options in a Menu Template (`XQTLIST`)** accepts `?` for guidance, `??` for the previews, `ALL` for the full listing, and an exact template name or a unique name prefix. An ambiguous prefix returns the matching names. Send WIRE as UTF-8 Base64 when supplying a value. Replies use `REPORT|1|status|text64` with bounded UTF-8 Base64 text on success. The server rechecks access to the selected Kernel option and reads only the authenticated user's own templates. The view treats saved paths and actions as inert metadata and renders only the permitted option labels or availability messages.
 
 Verify the help roots, a related link, and the Manager Help denial in the Limited role. With an existing approved template, compare the preview and full listing with Kernel, exercise `?` and ??, and confirm that Close or Escape returns focus to the menu prompt. An account with no templates should see an explicit empty result. For rollback, remove the Menu Templates RPC association and its new record and routine after checking for dependents. Restore the earlier ZVCKHELP routine and desktop build from the verified backups.
+
+## Add Network and Library Help, Engineering schedules, and Patch Inquiry
+
+1. Preserve the verified project ZIP and scoped TOU export. Import and compile the updated ZVCKHELP.mac and new ZVCENGPM.mac and ZVCPATCH.mac from src/server. Keep the existing ZVC KERNEL READ registration and its association.
+2. Register both RPCs below in REMOTE PROCEDURE (#8994). Use restricted, active, single-value responses, version 1, with word wrap and application proxy off. Add them to the existing ZVC VISTA WORKSPACE context and retain its account assignments.
+
+| RPC | Entry point | Literal inputs in order |
+| --- | --- | --- |
+| `ZVC ENG PM READ` | `QUERY^ZVCENGPM` | `OPTION` (5, required), `WIRE` (428, optional) |
+| `ZVC PATCH INQUIRY` | `INQUIRE^ZVCPATCH` | `WIRE` (428, optional) |
+
+### Network and Library Help
+
+The existing Help RPC adds **Network Help** (`XMNETHELP`), **General Library Package Information** (`LBRY OVERVIEW`), and **General Serials Control Information** (`LBRY OVERVIEW #2`). Open each with FRAME blank or 0. Follow a displayed link by sending the same OPTION and the supplied FRAME. Both the menu route and static Help tree are checked for each request. The Broad TOU role returned the three roots and a valid related link for each. The Limited role was denied, and an unrelated Help frame was rejected.
+
+### Engineering schedules and Patch Inquiry
+
+Supply typed search text as UTF-8 Base64 in WIRE. These reports return `REPORT|1|status|text64`. The text field is bounded and is populated only on success. The views show the report on screen and apply the installed Kernel option and FileMan read-access rules.
+
+- **Display Specific Device PM Schedule** (`ENPM1`) looks up an Equipment record (#6914) by ID or a known lookup value. **Display Equipment Category PM Schedule** (`ENPM2`) looks up an Equipment Category (#6911) by name or unique prefix. A blank value, `?`, or `??` displays lookup guidance. An ambiguous search lists matching labels for refinement. The installed TOU files are present and contain zero records, so a comparison of a populated schedule with the Kernel display remains pending.
+- **Patch Inquiry** (`XTPM PATCH INQUIRY`) reads Patch Monitor and KIDS installation data. Verify an exact lookup using the installed TOU entry `XU*8*399`, a prefix lookup with `XU*8`, and browsing with `??`. The inquiry shows the patch's metadata and installed date when available. A unique prefix opens the patch directly. If browsing or several patches match, the report lists up to 20 names. Enter a full name to view its details.
+
+Use approved accounts to check access and confirm that the close action returns focus to the menu prompt. The reports perform read-only inquiries with screen output. Printing, TaskMan queuing, and record edits are outside the desktop workflow.
+
+For rollback, remove the two new workspace associations and their RPC records and routines after checking for dependents. Restore the previous ZVCKHELP routine and matching desktop build from the verified backups.
