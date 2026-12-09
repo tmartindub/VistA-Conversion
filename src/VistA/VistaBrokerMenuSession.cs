@@ -17,6 +17,19 @@ namespace VistaStartup
         private const string MenuTemplateProcedure = "ZVC MENU TEMPLATE READ";
         private const string EngineeringScheduleProcedure = "ZVC ENG PM READ";
         private const string PatchInquiryProcedure = "ZVC PATCH INQUIRY";
+        private const string DieteticsReportProcedure = "ZVC DIETETICS READ";
+        private const string PharmacyCatalogProcedure = "ZVC PHARMACY CATALOG";
+        private const string EngineeringViewProcedure = "ZVC ENGINEERING READ";
+        private const string MailReportProcedure = "ZVC MAIL REPORT";
+        private const string EngineeringHoursProcedure = "ZVC ENGINEERING HOURS";
+        private const string EngineeringAccidentsProcedure = "ZVC ENGINEERING ACCIDENT";
+        private const string PharmacyNationalProcedure = "ZVC PHARMACY NATIONAL";
+        private const string PharmacyCountsProcedure = "ZVC PHARMACY COUNTS";
+        private const string PharmacyInquiryProcedure = "ZVC PHARMACY INQUIRY";
+        private const string MailStatsProcedure = "ZVC MAIL STATS";
+        private const string MailTranscriptsProcedure = "ZVC MAIL TRANSCRIPTS";
+        private const string LibraryRecipientsProcedure = "ZVC LIBRARY RECIPIENTS";
+        private const string KernelCatalogProcedure = "ZVC KERNEL CATALOG";
         private const string ContextName = "ZVC VISTA WORKSPACE";
         private const string ReadMenuProcedure = "ZVC MENU READ";
         private const string SearchMenuProcedure = "ZVC MENU JUMP";
@@ -131,22 +144,96 @@ namespace VistaStartup
             Request(() => NativeOptionReader.ReadKernelInformation(CallProcedure(KernelInformationProcedure,
                 option, frame), option, frame));
 
-        internal Task<string> ReadInlineReport(string option, string input)
+        internal Task<NativeReportPage> ReadInlineReport(string option, string input, string after)
         {
             string value = Convert.ToBase64String(Encoding.UTF8.GetBytes(input));
             switch (option)
             {
                 case "XQTSHO":
                 case "XQTLIST":
-                    return Request(() => MailManReader.ReadOptionReport(
+                    return Request(() => MailManReader.ReadNativeReport(
                         CallProcedure(MenuTemplateProcedure, option, value)));
                 case "ENPM1":
                 case "ENPM2":
-                    return Request(() => MailManReader.ReadOptionReport(
+                    return Request(() => MailManReader.ReadNativeReport(
                         CallProcedure(EngineeringScheduleProcedure, option, value)));
                 case "XTPM PATCH INQUIRY":
-                    return Request(() => MailManReader.ReadOptionReport(
+                    return Request(() => MailManReader.ReadNativeReport(
                         CallProcedure(PatchInquiryProcedure, value)));
+                case "FHING6":
+                case "FHING7":
+                case "FHING8":
+                case "FHING10":
+                case "FHING5":
+                case "FHING51":
+                case "FHING52":
+                case "FHPRC3":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(DieteticsReportProcedure, option, value, after)));
+                case "PSNEXC":
+                case "PSNLDG":
+                case "PSNMCLS":
+                case "PSNOCLS":
+                case "PSNONDF":
+                case "PSNSUPLY":
+                case "PSNVAGN":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(PharmacyCatalogProcedure, option, value, after)));
+                case "ENPLM20":
+                case "ENIT NON-SPACE FILE LOC RPT":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(EngineeringViewProcedure, option, value, after)));
+                case "XMQACTIVE":
+                case "XMQDISP":
+                case "XMQUEUED":
+                case "XMQDOMAINS":
+                case "XMLATER-REPORT":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(MailReportProcedure, option, value, after)));
+                case "ENEQ-WARRANTY":
+                case "ENEQ-REPLACE":
+                case "ENPMHOURS":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(EngineeringHoursProcedure, option, value, after)));
+                case "ENFS-2162-ACC. NATURE SUMMARY":
+                case "ENFS-2162-INJURY SUMMARY":
+                case "ENFS-2162-LOCATION SUMMARY":
+                case "ENFS-2162-SERVICE SUMMARY":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(EngineeringAccidentsProcedure, option, value, after)));
+                case "PSNCLPR":
+                case "PSNNFL":
+                case "PSNPFN":
+                case "PSN MED GUIDE":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(PharmacyNationalProcedure, option, value, after)));
+                case "PSO MGMT REPORT RX COUNTS":
+                case "PSO MGMT MONTHLY RX COUNTS":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(PharmacyCountsProcedure, option, value, after)));
+                case "PSNVIEW":
+                case "PSNLOOK":
+                case "PSNACT":
+                case "PSJI DRUG FORM":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(PharmacyInquiryProcedure, option, value, after)));
+                case "XMMGR-BKFILER-ACT":
+                case "XMMGR-BKFILER-STAT":
+                case "XMQHIST":
+                case "XMMGR-LARGE-MESSAGE-REPORT":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(MailStatsProcedure, option, value, after)));
+                case "XMLIST":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(MailTranscriptsProcedure, value, after)));
+                case "LBRY RECIPIENTS":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(LibraryRecipientsProcedure, value, after)));
+                case "XUDISPLAY":
+                case "XULIST":
+                case "XQOOSHOW":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(KernelCatalogProcedure, option, value, after)));
                 default:
                     throw new ArgumentOutOfRangeException(nameof(option));
             }

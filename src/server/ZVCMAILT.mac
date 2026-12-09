@@ -1,0 +1,61 @@
+ROUTINE ZVCMAILT [Type=MAC]
+ZVCMAILT ; VistA Conversion - MailMan transcript index and event timeline
+ Q
+ ;
+READ(REPLY,WIRE,AFTER) ; RPC ZVC MAIL TRANSCRIPTS
+ N U,DT,CRLF,QUERY,SLOT,CONT,STATE,SUBJECT,ROWS,NEXT,LAST,EX
+ S U="^",DT=$$DT^XLFDT(),CRLF=$C(13,10),REPLY="REPORT|2|NO_ACCESS||"
+ I '$$AUTHORIZED^ZVCMAILR("XMLIST","LIST^XMCXT") Q
+ S WIRE=$G(WIRE),AFTER=$G(AFTER),QUERY="",REPLY="REPORT|2|INVALID||"
+ I WIRE'="",'$$DECODE^ZVCPAT(WIRE,.QUERY) Q
+ S QUERY=$$TRIM^XLFSTR(QUERY)
+ I (QUERY'="")&(QUERY'="?")&(QUERY'="??"),QUERY'?1"#"1.2N Q
+ I AFTER'="",(AFTER'?1.10N!($E(AFTER)="0")) Q
+ S SLOT=+$E(QUERY,2,99),CONT=+AFTER
+ I $E(QUERY)="#",(SLOT<1!(SLOT>99)!($E(QUERY,2)="0")) Q
+ S (SUBJECT,NEXT,LAST)="",ROWS=0,STATE="OK"
+ TRY {
+  I 'SLOT D LIST
+  I SLOT D EVENTS(SLOT)
+ } CATCH EX {
+  S STATE="ERROR"
+ }
+ S REPLY="REPORT|2|"_STATE_"||"
+ I STATE="OK" S REPLY="REPORT|2|OK|"_NEXT_"|"_$$ENCODE^ZVCPAT(SUBJECT)
+ Q
+ ;
+LIST ; Inspect numeric slots and stored line counts. Never load script text here.
+ N SLOT,LINE,COUNT
+ S SUBJECT="Saved transmission transcripts. Enter # followed by the transcript number for its event timeline."
+ F SLOT=CONT+1:1:99 D  Q:(NEXT'="")!(STATE'="OK")
+ . S LINE=$O(^TMP("XMC",SLOT,0)) Q:LINE'>0
+ . S COUNT=1
+ . F  S LINE=$O(^TMP("XMC",SLOT,LINE)) Q:LINE'>0  S COUNT=COUNT+1 Q:COUNT>4096
+ . D EMIT^ZVCMAILR(SLOT,"#"_SLOT_"  |  "_$S(COUNT>4096:"More than 4096",1:COUNT)_" events")
+ I 'ROWS S SUBJECT="No transmission transcripts on file."
+ Q
+ ;
+EVENTS(SLOT) ; Stored arbitrary script and network text can contain credentials.
+ N LINE,RECORD,TIME,KIND
+ I $O(^TMP("XMC",SLOT,0))'>0 S STATE="NOT_FOUND" Q
+ S SUBJECT="Transcript #"_SLOT_" event timeline"_CRLF_"Time | Event",LINE=CONT
+ F  S LINE=$O(^TMP("XMC",SLOT,LINE)) Q:LINE'>0  D  Q:(NEXT'="")!(STATE'="OK")
+ . S RECORD=$G(^TMP("XMC",SLOT,LINE,0))
+ . S TIME=$E(RECORD,1,8),KIND=$$EVENT($E(RECORD,10,245))
+ . I (TIME'?2N1":"2N1":"2N)!($E(RECORD,9)'=" ") S TIME="Unknown time"
+ . I TIME'="Unknown time",($P(TIME,":")>23!($P(TIME,":",2)>59)!($P(TIME,":",3)>59)) S TIME="Unknown time"
+ . D EMIT^ZVCMAILR(LINE,TIME_" | "_KIND)
+ I 'ROWS S SUBJECT="No additional transcript events."
+ Q
+ ;
+EVENT(TEXT) ; Return only fixed labels. Never send stored command text to the client.
+ I $E(TEXT,1,3)="S: " Q "Sent data"
+ I $E(TEXT,1,3)="R: " Q "Received data"
+ I TEXT="Beginning sender-SMTP service" Q "Started sender SMTP service"
+ I TEXT="Flushing buffer" Q "Flushed buffer"
+ I TEXT="Hanging up phone" Q "Closed connection"
+ I $E(TEXT,1,18)="Channel opened to " Q "Opened channel"
+ I $E(TEXT,1,8)="Calling " Q "Called script"
+ I $E(TEXT,1,13)="Returning to " Q "Returned to script"
+ I $E(TEXT,1,3)="ER=" Q "Reported an error"
+ Q "Script or network event"

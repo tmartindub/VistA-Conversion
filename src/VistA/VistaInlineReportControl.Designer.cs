@@ -11,6 +11,8 @@ namespace VistaStartup
         private System.Windows.Forms.TextBox outputTextBox;
         private System.Windows.Forms.TableLayoutPanel footer;
         private System.Windows.Forms.Label statusLabel;
+        private System.Windows.Forms.Button previousPageButton;
+        private System.Windows.Forms.Button nextPageButton;
         private System.Windows.Forms.Button closeButton;
 
         private void InitializeComponent()
@@ -24,6 +26,8 @@ namespace VistaStartup
             this.outputTextBox = new System.Windows.Forms.TextBox();
             this.footer = new System.Windows.Forms.TableLayoutPanel();
             this.statusLabel = new System.Windows.Forms.Label();
+            this.previousPageButton = new System.Windows.Forms.Button();
+            this.nextPageButton = new System.Windows.Forms.Button();
             this.closeButton = new System.Windows.Forms.Button();
             this.layout.SuspendLayout();
             this.queryLayout.SuspendLayout();
@@ -105,13 +109,17 @@ namespace VistaStartup
             this.outputTextBox.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
             this.outputTextBox.TabIndex = 1;
 
-            this.footer.ColumnCount = 2;
+            this.footer.ColumnCount = 4;
             this.footer.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.footer.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.footer.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
             this.footer.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 80F));
             this.footer.RowCount = 1;
             this.footer.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.footer.Controls.Add(this.statusLabel, 0, 0);
-            this.footer.Controls.Add(this.closeButton, 1, 0);
+            this.footer.Controls.Add(this.previousPageButton, 1, 0);
+            this.footer.Controls.Add(this.nextPageButton, 2, 0);
+            this.footer.Controls.Add(this.closeButton, 3, 0);
             this.footer.Dock = System.Windows.Forms.DockStyle.Fill;
             this.footer.Margin = new System.Windows.Forms.Padding(0);
             this.footer.Name = "footer";
@@ -124,11 +132,31 @@ namespace VistaStartup
             this.statusLabel.Name = "statusLabel";
             this.statusLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
 
+            this.previousPageButton.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.previousPageButton.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
+            this.previousPageButton.Name = "previousPageButton";
+            this.previousPageButton.Size = new System.Drawing.Size(98, 32);
+            this.previousPageButton.TabIndex = 0;
+            this.previousPageButton.Text = "Previous";
+            this.previousPageButton.Visible = false;
+            this.previousPageButton.UseVisualStyleBackColor = true;
+            this.previousPageButton.Click += new System.EventHandler(this.PreviousPageButton_Click);
+
+            this.nextPageButton.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.nextPageButton.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
+            this.nextPageButton.Name = "nextPageButton";
+            this.nextPageButton.Size = new System.Drawing.Size(98, 32);
+            this.nextPageButton.TabIndex = 1;
+            this.nextPageButton.Text = "Next";
+            this.nextPageButton.Visible = false;
+            this.nextPageButton.UseVisualStyleBackColor = true;
+            this.nextPageButton.Click += new System.EventHandler(this.NextPageButton_Click);
+
             this.closeButton.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
             this.closeButton.Margin = new System.Windows.Forms.Padding(0);
             this.closeButton.Name = "closeButton";
             this.closeButton.Size = new System.Drawing.Size(80, 32);
-            this.closeButton.TabIndex = 0;
+            this.closeButton.TabIndex = 2;
             this.closeButton.Text = "Close";
             this.closeButton.UseVisualStyleBackColor = true;
             this.closeButton.Click += new System.EventHandler(this.CloseButton_Click);

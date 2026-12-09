@@ -1,0 +1,127 @@
+ROUTINE ZVCMAILR [Type=MAC]
+ZVCMAILR ; VistA Conversion - read-only MailMan reports
+ Q
+ ;
+READ(REPLY,OPTION,WIRE,AFTER) ; RPC ZVC MAIL REPORT
+ N U,DT,CRLF,STATE,SUBJECT,NEXT,LAST,ROWS,SCANNED,CONT,ENTRY,QUERY,EX
+ S U="^",DT=$$DT^XLFDT(),CRLF=$C(13,10),REPLY="REPORT|2|NO_ACCESS||"
+ S OPTION=$G(OPTION),WIRE=$G(WIRE),AFTER=$G(AFTER)
+ S ENTRY=$S(OPTION="XMLATER-REPORT":"REPORT^XMJMD",OPTION="XMQACTIVE":"ACTIVE^XMCQA",OPTION="XMQDISP":"STATUS^XMCQ",OPTION="XMQUEUED":"ALL^XMCQA",OPTION="XMQDOMAINS":"VALID8^XMUDCHK",1:"")
+ I ENTRY="" S REPLY="REPORT|2|INVALID||" Q
+ I '$$AUTHORIZED(OPTION,ENTRY) Q
+ S REPLY="REPORT|2|INVALID||"
+ I WIRE'="" Q
+ I AFTER'="",(AFTER'?1.15N!($E(AFTER)="0")) Q
+ S CONT=+AFTER,(SUBJECT,NEXT,LAST)="",(ROWS,SCANNED)=0,STATE="OK"
+ TRY {
+  I OPTION="XMLATER-REPORT" D LATER
+  I OPTION="XMQDOMAINS" D COMPARE
+  I (OPTION="XMQACTIVE")!(OPTION="XMQDISP")!(OPTION="XMQUEUED") D QUEUES(OPTION)
+ } CATCH EX {
+  S STATE="ERROR"
+ }
+ S REPLY="REPORT|2|"_STATE_"||"
+ I STATE="OK" S REPLY="REPORT|2|OK|"_NEXT_"|"_$$ENCODE^ZVCPAT(SUBJECT)
+ Q
+ ;
+LATER ; Derive the mailbox owner from DUZ. Never invoke the cleanup report.
+ N IEN,DATA,ID,MAIL,BASKET,LABEL,WHEN
+ I '$D(^XMB(3.7,DUZ,0)) S STATE="NO_ACCESS" Q
+ S SUBJECT="Delivery date/time  |  Basket  |  Message ID  |  Subject",IEN=CONT
+ F  S IEN=$O(^XMB(3.73,"C",DUZ,IEN)) Q:IEN'>0  D  Q:(NEXT'="")!(STATE'="OK")
+ . S SCANNED=SCANNED+1 I SCANNED>4096 S STATE="TOO_LARGE" Q
+ . S DATA=$G(^XMB(3.73,IEN,0)),ID=+$P(DATA,U,3),WHEN=$P(DATA,U)
+ . Q:(+$P(DATA,U,2)'=DUZ)!(ID'>0)!(WHEN'>0)
+ . Q:'$$ALLOWED^ZVCMQUERY(ID,.MAIL)
+ . S BASKET=$O(^XMB(3.7,"M",ID,DUZ,""))
+ . S LABEL=$S(BASKET>0:$$BSKTNAME^XMXUTIL(DUZ,BASKET),1:"N/A")
+ . D EMIT(IEN,$$FMTE^XLFDT($E(WHEN,1,12),"5Z")_"  |  "_$$TEXT(LABEL)_"  |  "_ID_"  |  "_$$TEXT($$SUBJ^XMXUTIL2(MAIL)))
+ I 'ROWS S SUBJECT="No accessible later'd messages."
+ Q
+ ;
+COMPARE ; Use the installed released-domain table and exact MailMan lookup.
+ N IEN,LINE,DOMAIN,MATCH
+ I '$$DOMAIN() S STATE="NO_ACCESS" Q
+ S SUBJECT="Released domain  |  Local result"
+ F IEN=CONT+1:1:513 D  Q:(NEXT'="")!(STATE'="OK")!(LINE="")
+ . I IEN>512 S STATE="TOO_LARGE",LINE="" Q
+ . S LINE=$T(TABLE+IEN^XMUDCHK)
+ . Q:LINE=""
+ . S DOMAIN=$P(LINE,";",3)
+ . I ($E(LINE,1,3)'=" ;;")!(DOMAIN="")!($L(DOMAIN)>80) S STATE="ERROR" Q
+ . S MATCH=$$FIND1^DIC(4.2,"","QO",DOMAIN,"B^C")
+ . I 'MATCH,$L(DOMAIN,".")<3 S MATCH=$$FIND1^DIC(4.2,"","QO",DOMAIN_".DOMAIN.EXT","B^C")
+ . D EMIT(IEN,DOMAIN_"  |  "_$S(MATCH:"Present",1:"Missing"))
+ I 'ROWS,STATE="OK" S SUBJECT="No more released domains."
+ Q
+ ;
+QUEUES(OPTION) ; Read counts and status without resequencing, printing, or queuing.
+ N IEN,NODE,DOMAIN,COUNT,DATA,AGE,TASK,LINE
+ I '$$DOMAIN() S STATE="NO_ACCESS" Q
+ S SUBJECT=$S(OPTION="XMQUEUED":"Domain  |  Queued  |  Physical link",1:"Domain  |  Queued  |  Transmission status"),IEN=CONT
+ F  S IEN=$O(^DIC(4.2,IEN)) Q:IEN'>0  D  Q:(NEXT'="")!(STATE'="OK")
+ . S SCANNED=SCANNED+1 I SCANNED>4096 S STATE="TOO_LARGE" Q
+ . S NODE=$G(^DIC(4.2,IEN,0)),DOMAIN=$P(NODE,U) Q:DOMAIN=""
+ . S COUNT=$$BMSGCT^XMXUTIL(.5,IEN+1000)
+ . I OPTION="XMQUEUED" D:COUNT>0 EMIT(IEN,$$TEXT(DOMAIN)_"  |  "_COUNT_"  |  "_$$TEXT($P(NODE,U,17))) Q
+ . S DATA=$G(^XMBS(4.2999,IEN,3)),AGE=999999
+ . I +DATA S AGE=$$HDIFF^XLFDT($H,$P(DATA,U),2)
+ . I OPTION="XMQACTIVE" D  Q
+ . . Q:(AGE>599)!($P(DATA,U,1,6)?.P)
+ . . S LINE=$S(AGE>180:"Appears inactive for "_(AGE\60)_" minutes",'+$P(DATA,U,2):"Connecting or disconnecting",1:$$ACTIVITY(DATA,1))
+ . . D EMIT(IEN,$$TEXT(DOMAIN)_"  |  "_COUNT_"  |  "_LINE)
+ . S TASK=$$TASK(+$P(DATA,U,7))
+ . I AGE>180 S DATA=""
+ . Q:'COUNT&(TASK="")&(DATA="")
+ . S LINE=$S(DATA'="":$$ACTIVITY(DATA,0),TASK'="":TASK,1:"No task scheduled. Flags: "_$$TEXT($P(NODE,U,2)))
+ . D EMIT(IEN,$$TEXT(DOMAIN)_"  |  "_COUNT_"  |  "_LINE)
+ I 'ROWS,STATE="OK" S SUBJECT=$S(OPTION="XMQUEUED":"No messages queued.",OPTION="XMQACTIVE":"No queues actively transmitting.",1:"No messages queued or in active transmission.")
+ Q
+ ;
+ACTIVITY(DATA,ACTIVE) ; Current transmission metadata, without opening messages.
+ N LINE
+ S LINE="Device/protocol: "_$$TEXT($P(DATA,U,6))_", message "_$P(DATA,U,2)_", line "_$P(DATA,U,3)_", errors "_$P(DATA,U,4)_", rate "_$P(DATA,U,5)
+ I ACTIVE Q LINE_", task "_$P(DATA,U,7)
+ Q LINE_", "_$P(DATA,U,8)_", updated "_$$HTE^XLFDT($P(DATA,U,1),"2Z")
+ ;
+TASK(ID) ; Use only TaskMan status calls, never MailMan's repair helper.
+ N ZTSK
+ I ID'>0 Q ""
+ S ZTSK=ID D STAT^%ZTLOAD
+ I $G(ZTSK(1))=2 Q "Task "_ID_" running"
+ I $G(ZTSK(1))'=1 Q ""
+ D ISQED^%ZTLOAD
+ I $G(ZTSK("D")) Q "Task "_ID_" scheduled for "_$$HTE^XLFDT(ZTSK("D"),"2Z")
+ Q "Task "_ID_" pending"
+ ;
+DOMAIN() ; Exact fields read by the installed MailMan queue/report options.
+ I $G(^DIC(4.2,0,"GL"))'="^DIC(4.2," Q 0
+ I $P($G(^DD(4.2,.01,0)),U)'="NAME"!($P($G(^DD(4.2,.01,0)),U,4)'="0;1") Q 0
+ I $P($G(^DD(4.2,1,0)),U)'="FLAGS"!($P($G(^DD(4.2,1,0)),U,4)'="0;2") Q 0
+ Q ($P($G(^DD(4.2,17,0)),U)="PHYSICAL LINK DEVICE")&($P($G(^DD(4.2,17,0)),U,4)="0;17")
+ ;
+AUTHORIZED(NAME,ENTRY)
+ N IEN,NODE
+ I ($G(DUZ)'?1.10N)!($G(DUZ)'>0)!(($D(DUZ(0))#2)=0)!$D(DUZ("SAV")) Q 0
+ I $G(DUZ("LOA"))=1 Q 0
+ I +$$ACTIVE^XUSER(DUZ)'>0 Q 0
+ I +$$USERTYPE^XUSAP(DUZ,"APPLICATION PROXY")!(+$$USERTYPE^XUSAP(DUZ,"CONNECTOR PROXY")) Q 0
+ S IEN=+$O(^DIC(19,"B",NAME,0))
+ I 'IEN!$O(^DIC(19,"B",NAME,IEN)) Q 0
+ S NODE=$G(^DIC(19,IEN,0))
+ I ($P(NODE,U)'=NAME)!($P(NODE,U,4)'="R") Q 0
+ I ($G(^DIC(19,IEN,25))'=ENTRY)!($G(^DIC(19,IEN,15))'="")!($G(^DIC(19,IEN,20))'="")!($G(^DIC(19,IEN,26))'="") Q 0
+ I ($$CHECK^ZVCMENU(IEN)'=IEN)!(+$$ACCESS^XQCHK(DUZ,IEN)'>0) Q 0
+ Q $$REACHABLE^ZVCPAT(IEN)
+ ;
+EMIT(KEY,LINE) ; Page before the first omitted row, with a strictly increasing key.
+ I (KEY'?1.15N)!($E(KEY)="0") S STATE="ERROR" Q
+ I ROWS'<28 S NEXT=LAST Q
+ I $L($ZCONVERT(SUBJECT_CRLF_LINE,"O","UTF8"))>6000 D  Q
+ . I ROWS S NEXT=LAST Q
+ . S STATE="TOO_LARGE"
+ S SUBJECT=SUBJECT_CRLF_LINE,LAST=KEY,ROWS=ROWS+1
+ Q
+ ;
+TEXT(VALUE) ; Keep stored metadata on its own report line.
+ Q $TR(VALUE,$C(0,9,10,12,13,27),"      ")

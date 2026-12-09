@@ -59,6 +59,20 @@ namespace VistaStartup
         }
     }
 
+    internal sealed class NativeReportPage
+    {
+        internal string Body { get; }
+        internal string After { get; }
+        internal string Error { get; }
+
+        internal NativeReportPage(string body, string after, string error = "")
+        {
+            Body = body;
+            After = after;
+            Error = error;
+        }
+    }
+
     internal static class MailManReader
     {
         private const int MaxReplyLength = 8192;
@@ -171,24 +185,40 @@ namespace VistaStartup
 
         internal static string ReadOptionReport(string response)
         {
+            NativeReportPage page = ReadNativeReport(response);
+            return page.Error.Length == 0 ? page.Body : page.Error;
+        }
+
+        internal static NativeReportPage ReadNativeReport(string response)
+        {
             if (string.IsNullOrEmpty(response) || response.Length > MaxReplyLength)
                 throw InvalidResponse();
             string[] fields = response.TrimEnd('\r', '\n').Split('|');
-            if (fields.Length != 4 || fields[0] != "REPORT" || fields[1] != "1")
+            if (fields.Length < 4 || fields[0] != "REPORT")
                 throw InvalidResponse();
-            if (fields[2] == "OK" && fields[3].Length > 0)
-                return Decode(fields[3]);
-            if (fields[3].Length == 0)
+            bool paged = fields[1] == "2";
+            if (paged ? fields.Length != 5 : fields.Length != 4 || fields[1] != "1")
+                throw InvalidResponse();
+            string after = paged ? fields[3] : "";
+            string value = fields[fields.Length - 1];
+            if (after.Length > 120 || after.Any(c => c < '!' || c > '~'))
+                throw InvalidResponse();
+            if (fields[2] == "OK" && value.Length > 0)
+                return new NativeReportPage(Decode(value), after);
+            if (after.Length == 0 && value.Length == 0)
             {
+                string error;
                 switch (fields[2])
                 {
-                    case "NO_ACCESS": return "This option is unavailable for the signed-in user.";
-                    case "INVALID": return "Enter a valid value for this option.";
-                    case "NOT_FOUND": return "No matching entry was found.";
-                    case "TOO_LARGE": return "The report is too large to display in this window.";
-                    case "ERROR": return "VistA could not complete the report.";
-                    case "UNAVAILABLE": return "This entry is unavailable in the desktop report.";
+                    case "NO_ACCESS": error = "This option is unavailable for the signed-in user."; break;
+                    case "INVALID": error = "Enter a valid value for this option."; break;
+                    case "NOT_FOUND": error = "No matching entry was found."; break;
+                    case "TOO_LARGE": error = "The report is too large to display in this window."; break;
+                    case "ERROR": error = "VistA could not complete the report."; break;
+                    case "UNAVAILABLE": error = "This entry is unavailable in the desktop report."; break;
+                    default: throw InvalidResponse();
                 }
+                return new NativeReportPage("", "", error);
             }
             throw InvalidResponse();
         }

@@ -17,7 +17,7 @@ namespace VistaStartup
         private readonly Func<string, string, Task<FileManFileSearch>> searchFiles;
         private readonly Func<string, string, Task<FileManFileDescription>> readFile;
         private readonly Func<string, string, Task<KernelInformationPage>> readKernelInformation;
-        private readonly Func<string, string, Task<string>> readInlineReport;
+        private readonly Func<string, string, string, Task<NativeReportPage>> readInlineReport;
         private UserControl activeOption;
         private VistaMenuPage currentPage;
         private bool requestInProgress;
@@ -35,7 +35,7 @@ namespace VistaStartup
             Func<string, Form> createWorkflow, Func<string, string, Task<FileManFileSearch>> searchFiles,
             Func<string, string, Task<FileManFileDescription>> readFile,
             Func<string, string, Task<KernelInformationPage>> readKernelInformation,
-            Func<string, string, Task<string>> readInlineReport) : this()
+            Func<string, string, string, Task<NativeReportPage>> readInlineReport) : this()
         {
             this.openGroup = openGroup ?? throw new ArgumentNullException(nameof(openGroup));
             this.submit = submit ?? throw new ArgumentNullException(nameof(submit));
@@ -260,9 +260,37 @@ namespace VistaStartup
                         case "ENPM1": prompt = "Equipment ID"; break;
                         case "ENPM2": prompt = "Equipment category"; break;
                         case "XTPM PATCH INQUIRY": prompt = "Patch name"; break;
+                        case "FHING5": prompt = "Sort by A (name), F (food group), or V (vendor)"; break;
+                        case "FHING51": prompt = "Sort by A (name), F (food group), or V (vendor)"; break;
+                        case "FHING52": prompt = "Sort by A (name), F (food group), or V (vendor)"; break;
+                        case "FHPRC3": prompt = "Menu date"; break;
+                        case "PSNONDF": prompt = "Include all drugs? Y/N"; break;
+                        case "ENPLM20": prompt = "Project number or name"; break;
+                        case "ENEQ-REPLACE": prompt = "ALL or start date|end date (YYYY-MM-DD)"; break;
+                        case "ENEQ-WARRANTY": prompt = "ALL or start date|end date (YYYY-MM-DD)"; break;
+                        case "ENPMHOURS": prompt = "ALL, shop, or shop|start month|end month"; break;
+                        case "ENFS-2162-ACC. NATURE SUMMARY": prompt = "Enter ? for interval and filter instructions"; break;
+                        case "ENFS-2162-INJURY SUMMARY": prompt = "Enter ? for interval and filter instructions"; break;
+                        case "ENFS-2162-LOCATION SUMMARY": prompt = "Enter ? for interval and filter instructions"; break;
+                        case "ENFS-2162-SERVICE SUMMARY": prompt = "Enter ? for interval and filter instructions"; break;
+                        case "PSNCLPR": prompt = "P for primary, S for secondary, B for both"; break;
+                        case "PSNNFL": prompt = "C for drug class, N for name"; break;
+                        case "PSN MED GUIDE": prompt = "VA product name or ??"; break;
+                        case "PSO MGMT REPORT RX COUNTS": prompt = "Division|start date|end date (YYYY-MM-DD), or ?"; break;
+                        case "PSO MGMT MONTHLY RX COUNTS": prompt = "Division|start month|end month (YYYY-MM), or ?"; break;
+                        case "PSNVIEW": prompt = "G|drug name or C|class code"; break;
+                        case "PSNLOOK": prompt = "Local drug name or synonym"; break;
+                        case "PSNACT": prompt = "P|product, C|CMOP ID, N|NDC, or U|UPN"; break;
+                        case "PSJI DRUG FORM": prompt = "A for additives or S for solutions, with optional |name"; break;
+                        case "XMMGR-BKFILER-ACT": prompt = "Run date (YYYY-MM-DD), blank for yesterday"; break;
+                        case "XMMGR-BKFILER-STAT": prompt = "Run date (YYYY-MM-DD), blank for yesterday"; break;
+                        case "XMQHIST": prompt = "Month or year, optionally start,end"; break;
+                        case "XMMGR-LARGE-MESSAGE-REPORT": prompt = "Start date and minimum body lines (YYYY-MM-DD,lines)"; break;
+                        case "XMLIST": prompt = "Transcript number (#ID, or blank to list)"; break;
+                        case "LBRY RECIPIENTS": prompt = "Library site and order (e.g. #1,TITLE or ?)"; break;
                     }
                     ShowNativeOption(inlineReport);
-                    inlineReport.BeginView(reportTitle, prompt, value => readInlineReport(option, value));
+                    inlineReport.BeginView(reportTitle, prompt, (value, after) => readInlineReport(option, value, after));
                 }
                 else if (nextPage.WorkflowOption != null)
                 {

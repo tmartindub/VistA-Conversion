@@ -24,7 +24,8 @@ internal static class MailManReaderTests
             DropsPartialBodyOnLaterServerFailure,
             EnforcesResponseAndRowLimits,
             EnforcesMessagePageLimit,
-            EnforcesTotalMessageLength
+            EnforcesTotalMessageLength,
+            ReadsPagedNativeReports
         };
         int failures = 0;
         foreach (Action test in tests)
@@ -285,6 +286,22 @@ internal static class MailManReaderTests
         }
 
         throw new InvalidOperationException("The parser accepted an invalid MailMan response.");
+    }
+
+    private static void ReadsPagedNativeReports()
+    {
+        string content = Convert.ToBase64String(Encoding.UTF8.GetBytes("Report café"));
+        var page = MailManReader.ReadNativeReport("REPORT|2|OK|16|" + content);
+        Require(page.After == "16" && page.Body == "Report café" && page.Error == "",
+            "The report lost its continuation or Unicode text.");
+        Require(MailManReader.ReadNativeReport("REPORT|1|OK|" + content).After == "",
+            "The legacy report unexpectedly gained a cursor.");
+        var denied = MailManReader.ReadNativeReport("REPORT|2|NO_ACCESS||");
+        Require(denied.Body == "" && denied.After == "" && denied.Error.Length != 0,
+            "A denial returned data or paging state.");
+        Rejects(() => MailManReader.ReadNativeReport("REPORT|2|NO_ACCESS|16|"));
+        Rejects(() => MailManReader.ReadNativeReport("REPORT|2|OK|bad cursor|" + content));
+        Rejects(() => MailManReader.ReadNativeReport("REPORT|2|OK|16|"));
     }
 
     private static void Require(bool condition, string message)

@@ -228,8 +228,21 @@ namespace VistaStartup
                 }
                 if (choice.OptionName == "XMNEW" && readInbox != null)
                     return Page(InboxStatus(readInbox()), shownChoices, showsMatches);
-                if (choice.OptionType == 'R' && InlineReportTitle(choice.OptionName) != null)
-                    return Page("", shownChoices, showsMatches, workflowOption: choice.OptionName);
+                if (InlineReportTitle(choice.OptionName) != null)
+                {
+                    char expectedType;
+                    switch (choice.OptionName)
+                    {
+                        case "ENPLM20": expectedType = 'I'; break;
+                        case "ENPMHOURS":
+                        case "XUDISPLAY":
+                        case "XULIST": expectedType = 'P'; break;
+                        case "PSJI DRUG FORM": expectedType = 'A'; break;
+                        default: expectedType = 'R'; break;
+                    }
+                    if (choice.OptionType == expectedType)
+                        return Page("", shownChoices, showsMatches, workflowOption: choice.OptionName);
+                }
                 if (choice.OptionType == 'A' && (choice.OptionName == "DILIST"
                     || KernelInformationTitle(choice.OptionName) != null))
                     return Page("", shownChoices, showsMatches, workflowOption: choice.OptionName);
@@ -268,6 +281,54 @@ namespace VistaStartup
                 case "ENPM1": return "Display Specific Device PM Schedule";
                 case "ENPM2": return "Display Equipment Category PM Schedule";
                 case "XTPM PATCH INQUIRY": return "Patch Inquiry";
+                case "FHING6": return "List Units";
+                case "FHING7": return "List Vendors";
+                case "FHING8": return "List Storage Locations";
+                case "FHING10": return "List Preparation Areas";
+                case "FHING5": return "List Ingredients - Recipe Data";
+                case "FHING51": return "List Ingredients - Purchasing Data";
+                case "FHING52": return "List Ingredients - Nutrient Data";
+                case "FHPRC3": return "Menu Cycle Query";
+                case "PSNEXC": return "Report of Attempted Match Drugs";
+                case "PSNLDG": return "Local Drug File Report";
+                case "PSNMCLS": return "Manually Classed Drugs Report";
+                case "PSNOCLS": return "Local Drugs With No VA Drug Class Report";
+                case "PSNONDF": return "Local Drugs With NO Match to NDF Report";
+                case "PSNSUPLY": return "Supply (XA000) VA Class Report";
+                case "PSNVAGN": return "Report of VA Generic Names From National Drug";
+                case "ENPLM20": return "Communication Log Display for a Project";
+                case "ENIT NON-SPACE FILE LOC RPT": return "Non-Space File Location Report";
+                case "XMQACTIVE": return "Actively Transmiting/Receiving Queues Report";
+                case "XMQDISP": return "Display Active & Inactive Message Queues";
+                case "XMQUEUED": return "Queues with Messages to Transmit Report";
+                case "XMQDOMAINS": return "Compare Domains in System Against Released List";
+                case "XMLATER-REPORT": return "Report on Later'd Messages";
+                case "ENEQ-WARRANTY": return "Warranty List";
+                case "ENEQ-REPLACE": return "Replacement Listing";
+                case "ENPMHOURS": return "Print PM Manhours";
+                case "ENFS-2162-ACC. NATURE SUMMARY": return "Accident Nature Summary Report";
+                case "ENFS-2162-INJURY SUMMARY": return "Injury Cause Summary Report";
+                case "ENFS-2162-LOCATION SUMMARY": return "Specific Location Summary Report";
+                case "ENFS-2162-SERVICE SUMMARY": return "Service/Division Summary Report";
+                case "PSNCLPR": return "VA Product Names By Class Report";
+                case "PSNNFL": return "National Formulary Report";
+                case "PSNPFN": return "VA Product Names Matched Report";
+                case "PSN MED GUIDE": return "Display FDA Medication Guide";
+                case "PSO MGMT REPORT RX COUNTS": return "Count of Prescriptions";
+                case "PSO MGMT MONTHLY RX COUNTS": return "Count of Prescriptions";
+                case "PSNVIEW": return "Inquire To Local Drug File";
+                case "PSNLOOK": return "Inquire to VA Product Info For Local Drug";
+                case "PSNACT": return "Inquire to National Files";
+                case "PSJI DRUG FORM": return "IV Drug Formulary Report (IV)";
+                case "XMMGR-BKFILER-ACT": return "Active Users/Deliveries Report";
+                case "XMMGR-BKFILER-STAT": return "Mail Delivery Statistics Report";
+                case "XMQHIST": return "Historical Queue Data/Stats Report";
+                case "XMMGR-LARGE-MESSAGE-REPORT": return "Large Message Report";
+                case "XMLIST": return "List a transcript";
+                case "LBRY RECIPIENTS": return "List of Recipients";
+                case "XUDISPLAY": return "Display Device Data";
+                case "XULIST": return "List Terminal Types";
+                case "XQOOSHOW": return "List Defined Option Sets";
                 default: return null;
             }
         }

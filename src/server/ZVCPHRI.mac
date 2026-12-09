@@ -1,0 +1,290 @@
+ROUTINE ZVCPHRI [Type=MAC]
+ZVCPHRI ; VistA Conversion - local, national, and IV pharmacy inquiries
+ Q
+ ;
+INQUIRE(REPLY,OPTION,WIRE,AFTER) ; RPC ZVC PHARMACY INQUIRY
+ N U,DT,CRLF,TYPE,ROUTINE,ENTRY,EXIT,EX,QUERY,MODE,REQUEST,STATE,TEXT,NEXT
+ N POSITION,ORDER,COUNT,STOP
+ S U="^",DT=$$DT^XLFDT(),CRLF=$C(13,10),REPLY="REPORT|2|INVALID||"
+ S OPTION=$G(OPTION),WIRE=$G(WIRE),AFTER=$G(AFTER)
+ I OPTION'="PSNVIEW",OPTION'="PSNLOOK",OPTION'="PSNACT",OPTION'="PSJI DRUG FORM" Q
+ S TYPE="R",ROUTINE=OPTION,ENTRY="",EXIT=""
+ I OPTION="PSJI DRUG FORM" S TYPE="A",ROUTINE="",ENTRY="D ^PSIVXU Q:$D(XQUIT)  D ENT^PSIVDRG,ENIVKV^PSGSETU",EXIT="K B,DIJ,P"
+ S REPLY="REPORT|2|NO_ACCESS||"
+ I '$$AUTHORIZED^ZVCPHR(OPTION,ROUTINE,TYPE,ENTRY,EXIT) Q
+ I (OPTION="PSNVIEW"!(OPTION="PSNLOOK")),'$$FILE^ZVCPHR(50) Q
+ I OPTION="PSNACT",'$$FILE^ZVCPHR(50.68) Q
+ S REPLY="REPORT|2|INVALID||",QUERY="",POSITION=0
+ I WIRE'="",'$$DECODE^ZVCPAT(WIRE,.QUERY) Q
+ S QUERY=$$UP^XLFSTR($$TRIM^XLFSTR(QUERY))
+ I ($L(QUERY)>67)!(QUERY?.E1C.E) Q
+ I AFTER'="",'$$CURSOR(AFTER,.POSITION) Q
+ I AFTER'="",(QUERY=""!(QUERY="?")) Q
+ S STATE="OK",TEXT="",NEXT="",ORDER=0,COUNT=0,STOP=0
+ TRY {
+  I QUERY=""!(QUERY="?") D HELP
+  I QUERY'="",QUERY'="?" D
+  . S MODE=$P(QUERY,"|"),REQUEST=$$TRIM^XLFSTR($P(QUERY,"|",2,99))
+  . I OPTION="PSNVIEW" D LOCAL Q
+  . I OPTION="PSNLOOK" D LINKED Q
+  . I OPTION="PSNACT" D NATIONAL Q
+  . D IV
+  I STATE="OK",TEXT="" S TEXT="No entries found."
+  I STATE="OK" S TEXT=$$ENCODE^ZVCPAT(TEXT) S:(13+$L(NEXT)+$L(TEXT))>8192 STATE="TOO_LARGE"
+ } CATCH EX {
+  S STATE="ERROR"
+ }
+ S REPLY="REPORT|2|"_STATE_"||"
+ I STATE="OK" S REPLY="REPORT|2|OK|"_NEXT_"|"_TEXT
+ Q
+ ;
+HELP
+ I OPTION="PSNVIEW" S TEXT="Enter G|drug name to inquire by generic name or synonym, or C|VA drug class code. Use ?? in the name or class entry to browse." Q
+ I OPTION="PSNLOOK" S TEXT="Enter a local drug generic name or synonym to see its National Drug File match. Enter ?? to list local drug names." Q
+ I OPTION="PSNACT" S TEXT="Enter P|VA product name, C|CMOP ID, N|NDC, or U|UPN. Use ?? in the product entry to browse." Q
+ S TEXT="Enter A for IV additives or S for IV solutions. To find a record by print name, use A|name or S|name. The report displays the formulary in this window."
+ Q
+ ;
+LOCAL
+ N CLASS,ITEM,ROW,PRICE,NAME,ROWS
+ I MODE'="G",MODE'="C" S STATE="INVALID" Q
+ I REQUEST="" S STATE="INVALID" Q
+ I '$$FILE^ZVCPHR(50.605) S STATE="NO_ACCESS" Q
+ I MODE="G" D  Q
+ . S ITEM=$$MATCH(50,REQUEST,"","I $$CURRENT^ZVCPHRI(Y)","G|") Q:'ITEM
+ . I $P($G(^PSDRUG(ITEM,0)),U,9) S TEXT="This is a NON-FORMULARY drug." Q
+ . S CLASS=+$P($G(^PSDRUG(ITEM,"ND")),U,6)
+ . S TEXT="Local Drug Inquiry"
+ . D ADD($$LOCALDRUG(ITEM,CLASS,$P($G(^PSDRUG(ITEM,660)),U,6)))
+ S CLASS=$$MATCH(50.605,REQUEST,"B","","C|") Q:'CLASS
+ S ROW=$G(^PS(50.605,CLASS,0)),TEXT="Local Drug Inquiry by VA Drug Class"_CRLF_"Class: "_$P(ROW,U)_" "_$P(ROW,U,2)
+ S ITEM=0
+ F  S ITEM=$O(^PSDRUG("VAC",CLASS,ITEM)) Q:ITEM'>0  D
+ . S ROW=$G(^PSDRUG(ITEM,0)),NAME=$P(ROW,U)
+ . Q:NAME=""!$P(ROW,U,9)!$D(^PSDRUG(ITEM,"I"))
+ . S PRICE=+$P($G(^PSDRUG(ITEM,660)),U,6),PRICE=$S(PRICE:PRICE,1:"No Price")
+ . S ROWS(PRICE,NAME)=ITEM
+ S PRICE=""
+ F  S PRICE=$O(ROWS(PRICE)) Q:PRICE=""!STOP  D
+ . S NAME=""
+ . F  S NAME=$O(ROWS(PRICE,NAME)) Q:NAME=""!STOP  D ADD($$LOCALDRUG(ROWS(PRICE,NAME),CLASS,PRICE))
+ I 'COUNT S TEXT=TEXT_CRLF_"No drug found with this classification."
+ Q
+ ;
+CURRENT(ITEM)
+ N INACTIVE
+ S INACTIVE=+$G(^PSDRUG(+ITEM,"I"))
+ Q 'INACTIVE!(DT'>INACTIVE)
+ ;
+LOCALDRUG(ITEM,CLASS,PRICE)
+ N DRUG,ENTRY,SYNONYM,ROW,EDGE
+ S DRUG=$G(^PSDRUG(ITEM,0)),ENTRY=$G(^PS(50.605,CLASS,0))
+ S ROW=CRLF_"Generic name: "_$P(DRUG,U)_CRLF_"VA drug class code: "_$P(ENTRY,U)_"  "_$P(ENTRY,U,2)
+ S ROW=ROW_CRLF_"Price/dispensing unit: "_PRICE_CRLF_"Message: "_$P(DRUG,U,10)_CRLF_"Synonym(s):"
+ S EDGE=0
+ F  S EDGE=$O(^PSDRUG(ITEM,1,EDGE)) Q:EDGE'>0!($L(ROW)>5100)  D
+ . S SYNONYM=$G(^PSDRUG(ITEM,1,EDGE,0))
+ . I $P(SYNONYM,U,3)'=1 S ROW=ROW_CRLF_"  "_$P(SYNONYM,U)
+ I EDGE>0 S STATE="TOO_LARGE",STOP=1
+ Q ROW
+ ;
+LINKED
+ N ITEM,INACTIVE,PRODUCT,DRUG
+ S ITEM=$$MATCH(50,QUERY,"","","") Q:'ITEM
+ S DRUG=$P($G(^PSDRUG(ITEM,0)),U),INACTIVE=+$G(^PSDRUG(ITEM,"I")),PRODUCT=+$P($G(^PSDRUG(ITEM,"ND")),U,3)
+ S TEXT="Local drug generic name: "_DRUG
+ I INACTIVE,INACTIVE<DT S TEXT=TEXT_CRLF_"This drug has an inactive date of "_$$DATE^ZVCPHR(INACTIVE) Q
+ I 'PRODUCT S TEXT=TEXT_CRLF_"No National Drug File information." Q
+ D PROD(PRODUCT)
+ Q
+ ;
+NATIONAL
+ N PRODUCT,NDC,ITEM,INDEX
+ I MODE'="P",MODE'="C",MODE'="N",MODE'="U" S STATE="INVALID" Q
+ I REQUEST="" S STATE="INVALID" Q
+ I MODE="P"!(MODE="C") D  Q
+ . S INDEX=$S(MODE="C":"C",1:"B"),PRODUCT=$$MATCH(50.68,REQUEST,INDEX,"",MODE_"|")
+ . Q:'PRODUCT
+ . D PROD(PRODUCT) Q:STOP
+ . I '$$NDCACCESS() S STATE="NO_ACCESS" Q
+ . S ITEM=0
+ . F  S ITEM=$O(^PSNDF(50.68,"ANDC",PRODUCT,ITEM)) Q:ITEM'>0!STOP  D NDC(ITEM)
+ I '$$NDCACCESS() S STATE="NO_ACCESS" Q
+ I MODE="N",REQUEST["-" D  Q:STATE'="OK"
+ . S REQUEST=$$PAD(REQUEST)
+ . I REQUEST="" S STATE="INVALID"
+ S NDC=$$MATCH(50.67,REQUEST,$S(MODE="N":"NDC",1:"UPN"),"",MODE_"|")
+ Q:'NDC
+ S TEXT="National Drug File Inquiry"
+ D NDC(NDC)
+ I 'STOP D PROD(+$P($G(^PSNDF(50.67,NDC,0)),U,6))
+ Q
+ ;
+PAD(VALUE)
+ N ITEM,PART,WIDTH,NUMBER
+ I $L(VALUE,"-")'=3 Q ""
+ S NUMBER=""
+ F ITEM=1:1:3 S PART=$P(VALUE,"-",ITEM),WIDTH=$P("6^4^2",U,ITEM) Q:PART=""!(PART'?1.6N)!($L(PART)>WIDTH)  S NUMBER=NUMBER_$E("000000",1,WIDTH-$L(PART))_PART
+ I $L(NUMBER)'=12 Q ""
+ Q NUMBER
+ ;
+NDCACCESS()
+ Q $$EXTRA(50.67,"^PSNDF(50.67,")&$$EXTRA(55.95,"^PS(55.95,")&$$EXTRA(50.608,"^PS(50.608,")&$$EXTRA(50.609,"^PS(50.609,")
+ ;
+NDC(IEN)
+ N NODE,ROUTE,ID,ROW,SIZE,TYPE,NAME
+ S NODE=$G(^PSNDF(50.67,IEN,0)) Q:NODE=""
+ S SIZE=$P($G(^PS(50.609,+$P(NODE,U,8),0)),U),TYPE=$P($G(^PS(50.608,+$P(NODE,U,9),0)),U)
+ S NAME=$P($G(^PSNDF(50.68,+$P(NODE,U,6),0)),U)
+ S ROW=CRLF_"NDC: "_$P(NODE,U,2)_"    UPN: "_$P(NODE,U,3)
+ I $P(NODE,U,7)'="" S ROW=ROW_"    Inactive: "_$$DATE^ZVCPHR($P(NODE,U,7))
+ S ROW=ROW_CRLF_"VA product name: "_NAME
+ S ROW=ROW_CRLF_"Manufacturer: "_$P($G(^PS(55.95,+$P(NODE,U,4),0)),U)_"    Trade name: "_$P(NODE,U,5)
+ S ID=0,ROUTE=""
+ F  S ID=$O(^PSNDF(50.67,IEN,1,ID)) Q:ID'>0!($L(ROUTE)>1000)  S ROUTE=ROUTE_" "_$P($G(^PSNDF(50.67,IEN,1,ID,0)),U)
+ I ID>0 S STATE="TOO_LARGE",STOP=1 Q
+ D ADD(ROW_CRLF_"Route:"_ROUTE_CRLF_"Package size: "_SIZE_"    Package type: "_TYPE)
+ Q
+ ;
+PRODUCTACCESS()
+ Q $$FILE^ZVCPHR(50.68)&$$FILE^ZVCPHR(50.6)&$$FILE^ZVCPHR(50.605)&$$EXTRA(50.606,"^PS(50.606,")&$$EXTRA(50.607,"^PS(50.607,")&$$EXTRA(50.64,"^PSNDF(50.64,")&$$EXTRA(50.416,"^PS(50.416,")
+ ;
+PROD(PRODUCT)
+ N ZERO,ONE,SEVEN,DOSE,INACT,CLASSES,ITEM,DATA,ING,NAME,CP,POS,PMIS,MAP,OVERRIDE,CS
+ I '$$PRODUCTACCESS() S STATE="NO_ACCESS",STOP=1 Q
+ S ZERO=$G(^PSNDF(50.68,PRODUCT,0)) I ZERO="" S STATE="NOT_FOUND",STOP=1 Q
+ S ONE=$G(^PSNDF(50.68,PRODUCT,1)),SEVEN=$G(^PSNDF(50.68,PRODUCT,7)),DOSE=+$P(ZERO,U,3),INACT=$P(SEVEN,U,3)
+ I TEXT="" S TEXT="National Drug File Inquiry"
+ D ADD(""),ADD("VA product name: "_$P(ZERO,U))
+ I INACT'="" D ADD("Inactivation date: "_$$DATE^ZVCPHR(INACT))
+ D ADD("VA generic name: "_$P($G(^PSNDF(50.6,+$P(ZERO,U,2),0)),U))
+ S DATA=$P($G(^PS(50.606,DOSE,0)),U)
+ I $P($G(^PS(50.606,DOSE,1)),U)=1 S DATA=DATA_" (Exclude from dosing checks)"
+ D ADD("Dosage form: "_DATA)
+ D ADD("Strength: "_$P(ZERO,U,4)_"    Units: "_$P($G(^PS(50.607,+$P(ZERO,U,5),0)),U))
+ D ADD("National Formulary name: "_$P(ZERO,U,6)),ADD("VA print name: "_$P(ONE,U))
+ D ADD("VA product identifier: "_$P(ONE,U,2)_"    Transmit to CMOP: "_$S($P(ONE,U,3):"Yes",1:"No"))
+ D ADD("VA dispense unit: "_$P($G(^PSNDF(50.64,+$P(ONE,U,4),0)),U))
+ S PMIS="Unavailable under current FileMan access",MAP=0
+ I $$EXTRA(50.621,"^PS(50.621,"),$$EXTRA(50.623,"^PS(50.623,") D
+ . S PMIS="None"
+ . I $P(ONE,U,5)'="" S MAP=+$O(^PS(50.623,"B",$P(ONE,U,5),0))
+ . I MAP S PMIS=$P($G(^PS(50.621,+$P($G(^PS(50.623,MAP,0)),U,2),0)),U)
+ D ADD("PMIS: "_PMIS),ADD("Active ingredients:")
+ S ITEM=0
+ F  S ITEM=$O(^PSNDF(50.68,PRODUCT,2,ITEM)) Q:ITEM'>0!STOP  D
+ . S DATA=$G(^PSNDF(50.68,PRODUCT,2,ITEM,0)),ING=$G(^PS(50.416,+DATA,0)),NAME=$P(ING,U)
+ . I $P(ING,U,2) S NAME=$P($G(^PS(50.416,+$P(ING,U,2),0)),U)
+ . D ADD("  "_NAME_"    Strength: "_$P(DATA,U,2)_"    Units: "_$P($G(^PS(50.607,+$P(DATA,U,3),0)),U))
+ S CLASSES=$$CLASS^ZVCPHRN(+$G(^PSNDF(50.68,PRODUCT,3)))
+ D ADD("Primary VA drug class: "_CLASSES),ADD("Secondary VA drug class:")
+ S ITEM=0
+ F  S ITEM=$O(^PSNDF(50.68,PRODUCT,4,ITEM)) Q:ITEM'>0!STOP  D ADD("  "_$$CLASS^ZVCPHRN(+$G(^PSNDF(50.68,PRODUCT,4,ITEM,0))))
+ S CS=$P(SEVEN,U)
+ I CS'="" S CS=CS_" "_$$GET1^DIQ(50.68,PRODUCT_",",19)
+ D ADD("CS federal schedule: "_CS)
+ I OPTION="PSNLOOK" D
+ . D ADD("Single/multi source product: "_$S($P(SEVEN,U,2)="S":"Single",$P(SEVEN,U,2)="M":"Multi",1:""))
+ . D ADD("Max single dose: "_$P(SEVEN,U,4)_"    Min single dose: "_$P(SEVEN,U,5))
+ . D ADD("Max daily dose: "_$P(SEVEN,U,6)_"    Min daily dose: "_$P(SEVEN,U,7))
+ . D ADD("Max cumulative dose: "_$P(SEVEN,U,8))
+ D ADD("National Formulary indicator: "_$S($P($G(^PSNDF(50.68,PRODUCT,5)),U):"Yes",1:"No"))
+ D ADD("National Formulary restriction:")
+ S ITEM=0
+ F  S ITEM=$O(^PSNDF(50.68,PRODUCT,6,ITEM)) Q:ITEM'>0!STOP  D ADD("  "_$G(^PSNDF(50.68,PRODUCT,6,ITEM,0)))
+ S CP=$$CPTIER^PSNAPIS(PRODUCT,DT,"",1)
+ D ADD("Copay tier: "_$P(CP,U)_"    Effective date: "_$$DATE^ZVCPHR($P(CP,U,2)))
+ I $G(^PSNDF(50.68,PRODUCT,8)) D ADD("Exclude drug-drug interaction check: Yes")
+ S OVERRIDE=$P($G(^PSNDF(50.68,PRODUCT,9)),U)
+ I OVERRIDE'="" D ADD("Override dosage form exclusion: "_$S(OVERRIDE:"Yes",1:"No"))
+ S POS=$$POSDOS^PSNAPIS(PRODUCT)
+ D ADD("Auto-create default possible dosage: "_$S($P(POS,U)="Y":"Yes",1:"No"))
+ I $P(POS,U)="N" D
+ . D ADD("Possible dosages to auto-create: "_$S($P(POS,U,2)="N":"No possible dosages",$P(POS,U,2)="O":"1x possible dosage",$P(POS,U,2)="B":"1x and 2x possible dosages",1:""))
+ . I $P(POS,U,2)'="N" D ADD("Package: "_$S($P(POS,U,3)="O":"Outpatient",$P(POS,U,3)="I":"Inpatient",$P(POS,U,3)="IO":"Both inpatient and outpatient",1:""))
+ D ADD("Maximum days supply: "_$$GET1^DIQ(50.68,PRODUCT_",",32))
+ Q
+ ;
+IV
+ N FILE,ROOT,ROOM,READY,ITEM,KEY
+ I MODE'="A",MODE'="S" S STATE="INVALID" Q
+ S FILE=$S(MODE="A":52.6,1:52.7),ROOT="^PS("_FILE_","
+ I '$$EXTRA(FILE,ROOT)!('$$EXTRA(59.5,"^PS(59.5,")) S STATE="NO_ACCESS" Q
+ S ROOM=0,READY=0
+ F  S ROOM=$O(^PS(59.5,ROOM)) Q:ROOM'>0!READY  S READY=$$ROOM(ROOM)
+ S TEXT=$S(MODE="A":"IV Additive Formulary",1:"IV Solution Formulary")
+ I 'READY S TEXT=TEXT_CRLF_"No active IV room with complete parameters is configured." Q
+ I REQUEST'="",REQUEST'="??" D  Q
+ . S ITEM=$$MATCH(FILE,REQUEST,"","",""_MODE_"|")
+ . I ITEM D IVDRUG(FILE,ITEM)
+ S ITEM=0,KEY=""
+ F  D STEP^ZVCPHR(ROOT,1,.KEY,.ITEM) Q:ITEM'>0!STOP  D IVDRUG(FILE,ITEM)
+ Q
+ ;
+ROOM(ROOM)
+ N TYPE,READY
+ I '$D(^PS(59.5,ROOM,1)) Q 0
+ I +$G(^PS(59.5,ROOM,"I")),+$G(^PS(59.5,ROOM,"I"))'>DT Q 0
+ S READY=1
+ F TYPE="A","P","H","S","C" I '$D(^PS(59.5,ROOM,2,"AC",TYPE)) S READY=0 Q
+ Q READY
+ ;
+IVDRUG(FILE,ITEM)
+ N ROW,NODE,ID,INACTIVE
+ S NODE=$G(^PS(FILE,ITEM,0)) Q:NODE=""
+ S INACTIVE=$P($G(^PS(FILE,ITEM,"I")),U)
+ S ROW=CRLF_"Print name: "_$P(NODE,U)
+ I FILE=52.6 S ROW=ROW_CRLF_"Drug unit: "_$$GET1^DIQ(FILE,ITEM_",",2)_"    Usual IV schedule: "_$P(NODE,U,5)_"    Administration times: "_$P(NODE,U,6)
+ I FILE=52.6 S ROW=ROW_CRLF_"Average drug cost per unit: "_$P(NODE,U,7)_"    Concentration: "_$P(NODE,U,10)_"    Strength: "_$P(NODE,U,15)
+ I FILE=52.7 S ROW=ROW_CRLF_"Second print name: "_$P(NODE,U,4)_"    Volume: "_$P(NODE,U,3)_"    Average drug cost: "_$P(NODE,U,7)
+ I INACTIVE'="" S ROW=ROW_CRLF_"Inactivation date: "_$$DATE^ZVCPHR(INACTIVE)
+ D ADD(ROW)
+ S ID=0
+ F  S ID=$O(^PS(FILE,ITEM,4,ID)) Q:ID'>0!STOP  D ADD("  "_$G(^PS(FILE,ITEM,4,ID,0)))
+ Q
+ ;
+EXTRA(FILE,ROOT)
+ I $G(^DIC(FILE,0,"GL"))'=ROOT!$D(^DD(FILE,0,"SCR")) Q 0
+ Q $$VISIBLE^ZVCFDICT(FILE)
+ ;
+MATCH(FILE,VALUE,INDEX,SCREEN,PREFIX)
+ N ITEM,ROWS,ERRORS,MATCHES,INDEXPOS,NAME,IEN,DISPLAY
+ I VALUE="" S STATE="INVALID" Q 0
+ I $D(^DD(FILE,0,"LOOK"))!$D(^DD(FILE,0,"ACT")) S STATE="NO_ACCESS" Q 0
+ I VALUE'="??" S ITEM=$$FIND1^DIC(FILE,"","X",VALUE,INDEX,SCREEN,"ERRORS")
+ I $D(ERRORS("DIERR")) S STATE="ERROR" Q 0
+ I $G(ITEM) Q ITEM
+ I VALUE="??" D LIST^DIC(FILE,"","@;.01E","MQ",21,"","",INDEX,SCREEN,"","ROWS","ERRORS")
+ I VALUE'="??" D FIND^DIC(FILE,"","@;.01E","M",VALUE,21,INDEX,SCREEN,"","ROWS","ERRORS")
+ I $D(ERRORS("DIERR")) S STATE="ERROR" Q 0
+ S MATCHES=+$G(ROWS("DILIST",0))
+ I 'MATCHES S STATE="NOT_FOUND" Q 0
+ I VALUE'="??",MATCHES=1 Q +$G(ROWS("DILIST",2,1))
+ S TEXT=$S(MATCHES>20:"First 20 matches. Enter more of the selection.",1:"Enter an exact selection below.")
+ F INDEXPOS=1:1:20 Q:INDEXPOS>MATCHES  D
+ . S IEN=+$G(ROWS("DILIST",2,INDEXPOS)),NAME=$G(ROWS("DILIST","ID",INDEXPOS,.01))
+ . S DISPLAY=$S(FILE=50.67:$P($G(^PSNDF(FILE,IEN,0)),U,$S(MODE="N":2,1:3)),FILE=50.68&(MODE="C"):$P($G(^PSNDF(FILE,IEN,1)),U,2),1:NAME)
+ . I DISPLAY'="" D ADD(PREFIX_DISPLAY_$S(DISPLAY'=NAME:"    "_NAME,1:""))
+ Q 0
+ ;
+CURSOR(AFTER,POSITION)
+ N VALUE,RAW
+ I $L(AFTER)>120 Q 0
+ I '$$DECODE^ZVCPAT(AFTER,.VALUE) Q 0
+ I $P(VALUE,"|")'=OPTION!($P(VALUE,"|",3,99)'=QUERY) Q 0
+ S RAW=$P(VALUE,"|",2)
+ I (RAW'?1.9N)!(+RAW'>0)!((RAW_"x")'=(+RAW_"x")) Q 0
+ S POSITION=+RAW
+ Q 1
+ ;
+ADD(ROW)
+ Q:STOP!(STATE'="OK")
+ S ORDER=ORDER+1
+ Q:ORDER'>POSITION
+ I (COUNT'<30)!($L($ZCONVERT(TEXT_CRLF_ROW,"O","UTF8"))>5700) D  Q
+ . S STOP=1
+ . I 'COUNT S STATE="TOO_LARGE" Q
+ . S NEXT=$$ENCODE^ZVCPAT(OPTION_"|"_(ORDER-1)_"|"_QUERY)
+ . I $L(NEXT)>120 S STATE="TOO_LARGE"
+ S TEXT=TEXT_CRLF_ROW,COUNT=COUNT+1
+ Q
