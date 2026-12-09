@@ -1,0 +1,223 @@
+ROUTINE ZVCSCHCL [Type=MAC]
+ZVCSCHCL ; VistA Conversion - read-only Scheduling clinic catalogs
+ Q
+ ;
+READ(REPLY,OPTION,WIRE,AFTER) ; RPC ZVC CLINIC CATALOG
+ N U,DT,CRLF,STATE,SUBJECT,NEXT,LAST,ROWS,SCANNED,CONT,QUERY,DIVISION,PREFIX,EX
+ S U="^",DT=$$DT^XLFDT(),CRLF=$C(13,10),REPLY="REPORT|2|NO_ACCESS||"
+ S OPTION=$G(OPTION),WIRE=$G(WIRE),AFTER=$G(AFTER)
+ I (OPTION'="SDCLINIC")&(OPTION'="SDCLINLIST")&(OPTION'="SD CLN STOP CODE REP") S REPLY="REPORT|2|INVALID||" Q
+ I '$$AUTHORIZED(OPTION) Q
+ I $G(^DIC(44,0,"GL"))'="^SC("!('$$VISIBLE^ZVCFDICT(44)) Q
+ I OPTION'="SDCLINLIST",$G(^DIC(40.7,0,"GL"))'="^DIC(40.7,"!('$$VISIBLE^ZVCFDICT(40.7)) Q
+ I OPTION'="SD CLN STOP CODE REP",$G(^DIC(40.8,0,"GL"))'="^DG(40.8,"!('$$VISIBLE^ZVCFDICT(40.8)) Q
+ S REPLY="REPORT|2|INVALID||",QUERY=""
+ I WIRE'="",'$$DECODE^ZVCPAT(WIRE,.QUERY) Q
+ I ($L(QUERY)>110)!(QUERY?.E1C.E) Q
+ S QUERY=$$UP^XLFSTR($$TRIM^XLFSTR(QUERY))
+ I AFTER'="",(AFTER'?1.15N!($E(AFTER)="0")) Q
+ S CONT=+AFTER,(SUBJECT,NEXT,LAST)="",(ROWS,SCANNED,DIVISION)=0,STATE="OK",PREFIX=""
+ TRY {
+  I OPTION="SD CLN STOP CODE REP" D STOP
+  I OPTION="SDCLINLIST" D CALENDAR
+  I OPTION="SDCLINIC" D PROFILES
+ } CATCH EX {
+  S STATE="ERROR"
+ }
+ S REPLY="REPORT|2|"_STATE_"||"
+ I STATE="OK" S REPLY="REPORT|2|OK|"_NEXT_"|"_$$ENCODE^ZVCPAT(SUBJECT)
+ Q
+ ;
+STOP ; Installed report flags missing, invalid, inactive, or misrestricted codes.
+ N IEN,NODE,STATUS,BEFORE,AFTER,PRIMARY,CREDIT,PROBLEM,DETAIL,LABEL
+ I QUERY=""!(QUERY="?") S SUBJECT="Enter A for Active Clinics, I for Inactive Clinics, or B for Both." Q
+ I ("^A^I^B^"'[(U_QUERY_U)) S STATE="INVALID" Q
+ S SUBJECT="Clinic ID | Clinic | Primary code | Credit code | Reason",IEN=CONT
+ F  S IEN=$O(^SC(IEN)) Q:IEN'>0  D  Q:(NEXT'="")!(STATE'="OK")
+ . S SCANNED=SCANNED+1 I SCANNED>4096 S STATE="TOO_LARGE" Q
+ . S NODE=$G(^SC(IEN,0)) Q:$P(NODE,U,3)'="C"
+ . S STATUS=$G(^SC(IEN,"I")),BEFORE=$P(STATUS,U),AFTER=$P(STATUS,U,2)
+ . S STATUS=$S(BEFORE'=""&((AFTER="")!(AFTER>BEFORE)):"I",1:"A")
+ . Q:QUERY'="B"&(STATUS'=QUERY)
+ . S PRIMARY=$P(NODE,U,7),CREDIT=$P(NODE,U,18)
+ . S PROBLEM=$S(PRIMARY="":"Missing primary code",1:$$STOPISSUE(PRIMARY,1)),DETAIL=""
+ . I CREDIT'="" S DETAIL=$$STOPISSUE(CREDIT,0)
+ . Q:(PROBLEM="")&(DETAIL="")
+ . I DETAIL'="" S PROBLEM=PROBLEM_$S(PROBLEM="":"",1:" + ")_DETAIL
+ . S LABEL=$S(STATUS="I":"*",1:"")_$$TEXT^ZVCMAILR($P(NODE,U))
+ . D EMIT^ZVCMAILR(IEN,IEN_" | "_LABEL_" | "_$$CODE(PRIMARY)_" | "_$$CODE(CREDIT)_" | "_PROBLEM)
+ I 'ROWS,STATE="OK" S SUBJECT="No problem clinics found in this selection."
+ Q
+ ;
+STOPISSUE(ID,PRIMARY)
+ N NODE,CODE,RESTRICTION,INACTIVE,TYPE,ALLOWED
+ S NODE=$G(^DIC(40.7,+ID,0)),CODE=$P(NODE,U,2),INACTIVE=$P(NODE,U,3),RESTRICTION=$P(NODE,U,6)
+ S TYPE=$S(PRIMARY:"primary",1:"secondary"),ALLOWED=$S(PRIMARY:"^P^E^",1:"^S^E^")
+ I INACTIVE Q CODE_" inactivated "_$$FMTE^XLFDT(INACTIVE,2)
+ I CODE="" Q ID_" invalid "_TYPE_" pointer"
+ I RESTRICTION="" Q CODE_" has no restriction type"
+ I ALLOWED'[(U_RESTRICTION_U) Q CODE_" cannot be "_TYPE
+ Q ""
+ ;
+CODE(ID)
+ Q $P($G(^DIC(40.7,+ID,0)),U,2)
+ ;
+CALENDAR ; Match the installed Clinic List by Day of Week.
+ I QUERY="?"!(QUERY="??") D DIVISIONS Q
+ D DIVISION(QUERY,0)
+ I STATE'="OK" Q
+ S SUBJECT="Clinic | Sun | Mon | Tue | Wed | Thu | Fri | Sat"_CRLF_"C = currently meets; F = will meet in the future."
+ D WALK("SDCLINLIST")
+ I 'ROWS,STATE="OK" S SUBJECT="No clinics meet on the listed days for this division."
+ Q
+ ;
+PROFILES ; Accept a clinic name or prefix, #ID, or ALL with an optional division.
+ N REQUEST
+ I QUERY=""!(QUERY="?") S SUBJECT="Enter a clinic name, #ID, or ALL. To filter by division, enter division,clinic. Enter ?? to list divisions." Q
+ I QUERY="??" D DIVISIONS Q
+ I $L(QUERY,",")>2 S STATE="INVALID" Q
+ S REQUEST=""
+ I QUERY["," S REQUEST=$$TRIM^XLFSTR($P(QUERY,",")),QUERY=$$TRIM^XLFSTR($P(QUERY,",",2))
+ I QUERY="" S STATE="INVALID" Q
+ D DIVISION(REQUEST,1)
+ I STATE'="OK" Q
+ S SUBJECT="Clinic profiles as of "_$$FMTE^XLFDT(DT,5)
+ I $E(QUERY)="#" D  Q
+ . S REQUEST=$E(QUERY,2,99)
+ . I CONT!(REQUEST'?1.15N)!($E(REQUEST)="0") S STATE="INVALID" Q
+ . I '$$CLINIC(+REQUEST) S STATE="NOT_FOUND" Q
+ . D RESULT(+REQUEST,"SDCLINIC")
+ I QUERY'="ALL" S PREFIX=QUERY
+ D WALK("SDCLINIC")
+ I 'ROWS,STATE="OK" S STATE="NOT_FOUND"
+ Q
+ ;
+DIVISION(INPUT,PROFILE) ; Apply the installed first/primary division defaults.
+ N FIRST,ERRORS
+ S DIVISION=0,FIRST=$O(^DG(40.8,0))
+ I INPUT="ALL" Q
+ I INPUT="" D  Q
+ . I PROFILE,'$P($G(^DG(43,1,"GL")),U,2) S DIVISION=+FIRST Q
+ . I 'PROFILE,$G(^DIC(4,+$$SITE^VASITE,"DIV"))="Y" S DIVISION=+$$PRIM^VASITE
+ I $E(INPUT)="#" D  Q
+ . S INPUT=$E(INPUT,2,99)
+ . I (INPUT'?1.15N)!($E(INPUT)="0") S STATE="INVALID" Q
+ . I $P($G(^DG(40.8,+INPUT,0)),U)="" S STATE="NOT_FOUND" Q
+ . S DIVISION=+INPUT
+ S DIVISION=$$FIND1^DIC(40.8,"","X",INPUT,"B","","ERRORS")
+ I $D(ERRORS("DIERR")) S STATE="INVALID" Q
+ I 'DIVISION S STATE="NOT_FOUND"
+ Q
+ ;
+DIVISIONS
+ N IEN,NODE
+ S SUBJECT="Divisions. Enter # followed by the ID, or enter ALL.",IEN=CONT
+ F  S IEN=$O(^DG(40.8,IEN)) Q:IEN'>0  D  Q:(NEXT'="")!(STATE'="OK")
+ . S NODE=$G(^DG(40.8,IEN,0)) Q:$P(NODE,U)=""
+ . D EMIT^ZVCMAILR(IEN,"#"_IEN_" | "_$$TEXT^ZVCMAILR($P(NODE,U)))
+ I 'ROWS S SUBJECT="No divisions found."
+ Q
+ ;
+WALK(OPTION) ; Follow the installed alphabetical clinic index.
+ N CLINICNAME,IEN
+ S CLINICNAME="",IEN=CONT
+ I CONT D  Q:STATE'="OK"
+ . S CLINICNAME=$P($G(^SC(CONT,0)),U)
+ . I CLINICNAME=""!('$D(^SC("B",CLINICNAME,CONT))) S STATE="INVALID" Q
+ . D WALKNAME(CLINICNAME,.IEN,OPTION)
+ F  Q:(NEXT'="")!(STATE'="OK")  S CLINICNAME=$O(^SC("B",CLINICNAME)) Q:CLINICNAME=""  S IEN=0 D WALKNAME(CLINICNAME,.IEN,OPTION)
+ Q
+ ;
+WALKNAME(CLINICNAME,IEN,OPTION)
+ I PREFIX'="",$E($$UP^XLFSTR(CLINICNAME),1,$L(PREFIX))'=PREFIX Q
+ F  S IEN=$O(^SC("B",CLINICNAME,IEN)) Q:IEN'>0  D  Q:(NEXT'="")!(STATE'="OK")
+ . S SCANNED=SCANNED+1 I SCANNED>4096 S STATE="TOO_LARGE" Q
+ . I $$CLINIC(IEN) D RESULT(IEN,OPTION)
+ Q
+ ;
+CLINIC(IEN)
+ N NODE,ID
+ S NODE=$G(^SC(IEN,0)) Q:$P(NODE,U,3)'="C" 0
+ I 'DIVISION Q 1
+ S ID=+$P(NODE,U,15)
+ I 'ID,OPTION="SDCLINIC" S ID=+$O(^DG(40.8,0))
+ Q ID=DIVISION
+ ;
+RESULT(IEN,OPTION)
+ N WEEK,I,ROW,NODE
+ S NODE=$G(^SC(IEN,0))
+ D WEEK(IEN,OPTION,.WEEK)
+ Q:STATE'="OK"
+ I OPTION="SDCLINIC" D PROFILE(IEN,NODE,.WEEK) Q
+ I '$D(WEEK) Q
+ S ROW=$$TEXT^ZVCMAILR($P(NODE,U))
+ F I=0:1:6 S ROW=ROW_" | "_$G(WEEK(I))
+ D EMIT^ZVCMAILR(IEN,ROW)
+ Q
+ ;
+WEEK(IEN,OPTION,WEEK) ; Inspect scheduling templates only, never appointment nodes.
+ N DATE,DAY,X,Y,COUNT,NODE,BASE
+ S COUNT=0
+ I OPTION="SDCLINLIST" D
+ . S DATE=DT-.1
+ . F  S DATE=$O(^SC(IEN,"T",DATE)) Q:DATE'>0  D  Q:STATE'="OK"
+ . . S COUNT=COUNT+1 I COUNT>4096 S STATE="TOO_LARGE" Q
+ . . S X=DATE D DW^%DTC
+ . . I '$D(^SC(IEN,"T"_Y,DATE,1)) S WEEK(Y)="F"
+ Q:STATE'="OK"
+ F DAY=0:1:6 Q:STATE'="OK"  I '$D(WEEK(DAY)) D
+ . S NODE="T"_DAY,DATE=DT-.1,BASE=$O(^SC(IEN,NODE,DT))
+ . F  S DATE=$O(^SC(IEN,NODE,DATE)) Q:DATE'>0  D  Q:$D(WEEK(DAY))!(STATE'="OK")
+ . . S COUNT=COUNT+1 I COUNT>4096 S STATE="TOO_LARGE" Q
+ . . I $G(^SC(IEN,NODE,DATE,1))'="" S WEEK(DAY)=$S(DATE=BASE:"C",1:"F")
+ Q:STATE'="OK"
+ S DATE=DT-.1
+ F  S DATE=$O(^SC(IEN,$S(OPTION="SDCLINIC":"T",1:"OST"),DATE)) Q:DATE'>0  D  Q:STATE'="OK"
+ . S COUNT=COUNT+1 I COUNT>4096 S STATE="TOO_LARGE" Q
+ . S X=DATE D DW^%DTC
+ . I '$D(WEEK(Y)),$G(^SC(IEN,"OST",DATE,1))["[" S WEEK(Y)="C"
+ Q
+ ;
+PROFILE(IEN,NODE,WEEK)
+ N ROW,DAYS,I,SL,PA,START,CODE,END,INACTIVE,REACTIVATE,DATA
+ S DAYS=""
+ F I=0:1:6 I $D(WEEK(I)) S DAYS=DAYS_$S(DAYS="":"",1:", ")_$P("Sun^Mon^Tue^Wed^Thu^Fri^Sat",U,I+1)
+ S SL=$G(^SC(IEN,"SL")),PA=$G(^SC(IEN,"PA")),START=$O(^SC(IEN,"T",0)),CODE=$G(^DIC(40.7,+$P(NODE,U,7),0))
+ S ROW=$$TEXT^ZVCMAILR($P(NODE,U))_" (#"_IEN_")"
+ S ROW=ROW_CRLF_"Abbreviation: "_$$TEXT^ZVCMAILR($P(NODE,U,2))_" | Location: "_$$TEXT^ZVCMAILR($P(NODE,U,11))
+ S ROW=ROW_CRLF_"Telephone: "_$$TEXT^ZVCMAILR($P($G(^SC(IEN,99)),U))_" | Extension: "_$$TEXT^ZVCMAILR($G(^SC(IEN,99.1)))
+ S ROW=ROW_CRLF_"Patient-friendly name: "_$$TEXT^ZVCMAILR($P(PA,U))_" | Direct scheduling: "_$$YES($P(PA,U,2))_" | Display appointments: "_$$YES($P(PA,U,3))
+ S ROW=ROW_CRLF_"Days clinic meets: "_DAYS_" | Start date: "_$S(START>0:$$FMTE^XLFDT(START,5),1:"Unknown")
+ S ROW=ROW_CRLF_"Appointment length: "_$P(SL,U)_" minutes | Variable-length appointments: "_$$YES($S($P(SL,U,2)["V":"Y",1:"N"))
+ S ROW=ROW_CRLF_"Display start hour: "_$S($P(SL,U,3)'="":$P(SL,U,3),1:8)_" | Max overbooks/day: "_$P(SL,U,7)
+ S ROW=ROW_CRLF_"Stop code: "_$P(CODE,U,2)_" | Credit stop code: "_$$CODE($P(NODE,U,18))_" | Non-count clinic: "_$$YES($S($P(NODE,U,17)="Y":"Y",1:"N"))
+ S ROW=ROW_CRLF_"Prohibit access: "_$$YES($S($P($G(^SC(IEN,"SDPROT")),U)'="":"Y",1:"N"))_" | Max days for future booking: "_$P($G(^SC(IEN,"SDP")),U,2)
+ I $P(SL,U,6)'="" S ROW=ROW_CRLF_"Increments: "_$S($P(SL,U,6)=4:15,$P(SL,U,6)=3:20,$P(SL,U,6)=1:60,$P(SL,U,6)=2:30,1:10)_" minutes"
+ I $P(SL,U,5)'="" S ROW=ROW_CRLF_"Principal clinic: "_$$TEXT^ZVCMAILR($P($G(^SC(+$P(SL,U,5),0)),U))
+ S DATA=$G(^SC(IEN,"I")),INACTIVE=+$P(DATA,U),REACTIVATE=+$P(DATA,U,2)
+ I INACTIVE>0,INACTIVE'=REACTIVATE,(REACTIVATE=0)!(REACTIVATE>DT) D
+ . S ROW=ROW_CRLF_$S(INACTIVE>DT:"Scheduled inactivity: ",1:"Inactive since: ")_$$FMTE^XLFDT(INACTIVE,5)
+ . I REACTIVATE S ROW=ROW_" through "_$$FMTE^XLFDT(REACTIVATE,5)
+ I (CODE="")!(+$P(CODE,U,3)>0&(+$P(CODE,U,3)'>DT)) S ROW=ROW_CRLF_"Invalid or inactive primary stop code."
+ D EMIT^ZVCMAILR(IEN,CRLF_ROW)
+ Q
+ ;
+YES(VALUE)
+ Q $S(VALUE="Y":"Yes",VALUE="N":"No",1:"")
+ ;
+AUTHORIZED(OPTION)
+ N ID,NODE,TYPE,ENTRY,EXIT,ROUTINE
+ I ($G(DUZ)'?1.10N)!($G(DUZ)'>0)!(($D(DUZ(0))#2)=0)!$D(DUZ("SAV")) Q 0
+ I $G(DUZ("LOA"))=1 Q 0
+ I +$$ACTIVE^XUSER(DUZ)'>0 Q 0
+ I +$$USERTYPE^XUSAP(DUZ,"APPLICATION PROXY")!(+$$USERTYPE^XUSAP(DUZ,"CONNECTOR PROXY")) Q 0
+ S ID=+$O(^DIC(19,"B",OPTION,0))
+ I 'ID!$O(^DIC(19,"B",OPTION,ID)) Q 0
+ S NODE=$G(^DIC(19,ID,0)),TYPE=$S(OPTION="SDCLINIC":"A",1:"R")
+ I ($P(NODE,U)'=OPTION)!($P(NODE,U,4)'=TYPE) Q 0
+ S ENTRY=$S(OPTION="SDCLINIC":"G 7^SDOUTPUT",1:"")
+ S EXIT=$S(OPTION="SDCLINIC":"K DGPGM,DGVAR,SC,SDSC,VAUTD,VAUTNI",OPTION="SDCLINLIST":"D SDCLDOW^SDKILL",1:"")
+ S ROUTINE=$S(OPTION="SDCLINIC":"",OPTION="SDCLINLIST":"SDCLDOW",1:"SDSCRP")
+ I ($G(^DIC(19,ID,20))'=ENTRY)!($G(^DIC(19,ID,15))'=EXIT)!($G(^DIC(19,ID,25))'=ROUTINE)!($G(^DIC(19,ID,26))'="") Q 0
+ I ($$CHECK^ZVCMENU(ID)'=ID)!(+$$ACCESS^XQCHK(DUZ,ID)'>0) Q 0
+ Q $$REACHABLE^ZVCPAT(ID)

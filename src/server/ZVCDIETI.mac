@@ -1,0 +1,121 @@
+ROUTINE ZVCDIETI [Type=MAC]
+ZVCDIETI ; Native Dietary ingredient inventory and usage reports
+ Q
+REPORT(REPLY,OPTION,WIRE,AFTER)
+ N U,DT,CRLF,ENTRY,QUERY,TEXT,NEXT,STATE,COUNT,RANK,EX
+ S U="^",DT=$$DT^XLFDT(),CRLF=$C(13,10),REPLY="REPORT|2|INVALID||"
+ S OPTION=$G(OPTION),WIRE=$G(WIRE),AFTER=$G(AFTER),QUERY=""
+ S ENTRY=$S(OPTION="FHING11":"FHPRI1",OPTION="FHING13":"EN2^FHREP1",1:"")
+ I ENTRY="" Q
+ I AFTER'="",((AFTER'?1.7N)!($E(AFTER)="0")) Q
+ I WIRE'="",'$$DECODE^ZVCPAT(WIRE,.QUERY) Q
+ S QUERY=$$UP^XLFSTR($$TRIM^XLFSTR(QUERY))
+ I $L(QUERY)>160!(QUERY?.E1C.E)!(QUERY["^") Q
+ I '$$AUTHORIZED^ZVCDIET(OPTION,ENTRY)!('$$VISIBLE^ZVCFDICT(113)) S REPLY="REPORT|2|NO_ACCESS||" Q
+ S (TEXT,NEXT)="",(COUNT,RANK)=0,STATE="OK"
+ TRY {
+  I OPTION="FHING11" D USAGE
+  I OPTION="FHING13" D INVENTORY
+  I STATE="OK" S TEXT=$$ENCODE^ZVCPAT(TEXT) I (13+$L(NEXT)+$L(TEXT))>8192 S STATE="TOO_LARGE"
+ } CATCH EX {
+  S STATE="ERROR"
+ }
+ S REPLY="REPORT|2|"_STATE_"||"
+ I STATE="OK" S REPLY="REPORT|2|OK|"_NEXT_"|"_TEXT
+ Q
+ ;
+USAGE
+ N ID,NAME,EXACT,IEN,INGREDIENT,AMOUNT,RECIPE,ITEM,PART,MEAL,CYCLE,DAY,MATCHES,CH,INDEX,PAIR,WHEN,USES
+ I QUERY=""!(QUERY="?") S TEXT="Enter an ingredient name, prefix, or #number. Enter ?? to browse ingredients." Q
+ I '$$VISIBLE^ZVCFDICT(114)!('$$VISIBLE^ZVCFDICT(116.1))!('$$VISIBLE^ZVCFDICT(116)) S STATE="NO_ACCESS" Q
+ S ID=0
+ I QUERY?1"#"1.9N S ID=+$E(QUERY,2,11) I '$D(^FHING(ID,0)) S STATE="NOT_FOUND" Q
+ I 'ID D  Q:'ID
+ . S (MATCHES,EXACT)=0,NAME=""
+ . I QUERY'="??" S NAME=$E(QUERY,1,$L(QUERY)-1)_$C($A($E(QUERY,$L(QUERY)))-1)_$C(255)
+ . F  S NAME=$O(^FHING("B",NAME)) Q:NAME=""!(NEXT'="")!(STATE'="OK")  Q:QUERY'="??"&($E(NAME,1,$L(QUERY))'=QUERY)  D
+ . . S IEN=0 F  S IEN=$O(^FHING("B",NAME,IEN)) Q:IEN'>0!(NEXT'="")!(STATE'="OK")  D
+ . . . Q:'$D(^FHING(IEN,0))
+ . . . S MATCHES=MATCHES+1,EXACT=IEN
+ . . . D ADD("#"_IEN_"  "_$P($G(^FHING(IEN,0)),U))
+ . I MATCHES=1,QUERY'="??",AFTER="" S ID=EXACT,(COUNT,RANK)=0,(TEXT,NEXT)="" Q
+ . I TEXT="" S STATE="NOT_FOUND" Q
+ . S TEXT="Select an ingredient by its #number."_TEXT
+ S INGREDIENT=$G(^FHING(ID,0)),TEXT="Ingredient Usage | "_$P(INGREDIENT,U)
+ S MEAL=0 F  S MEAL=$O(^FH(116.1,MEAL)) Q:MEAL'>0  D
+ . S ITEM=0 F  S ITEM=$O(^FH(116.1,MEAL,"RE",ITEM)) Q:ITEM'>0  D
+ . . S RECIPE=+$G(^FH(116.1,MEAL,"RE",ITEM,0)) I RECIPE S USES(RECIPE,MEAL)=""
+ S CYCLE=0 F  S CYCLE=$O(^FH(116,CYCLE)) Q:CYCLE'>0  D
+ . S DAY=0 F  S DAY=$O(^FH(116,CYCLE,"DA",DAY)) Q:DAY'>0  D
+ . . S PAIR=$G(^FH(116,CYCLE,"DA",DAY,0))
+ . . F PART=2:1:4 S MEAL=+$P(PAIR,U,PART) I MEAL S WHEN(MEAL,CYCLE,DAY,PART)=""
+ S RECIPE=0
+ F  S RECIPE=$O(^FH(114,RECIPE)) Q:RECIPE'>0!(NEXT'="")!(STATE'="OK")  D
+ . S ITEM=0,AMOUNT=""
+ . F  S ITEM=$O(^FH(114,RECIPE,"I",ITEM)) Q:ITEM'>0  S PAIR=$G(^FH(114,RECIPE,"I",ITEM,0)) I +PAIR=ID S AMOUNT=$P(PAIR,U,2)
+ . Q:AMOUNT=""
+ . S PAIR=$G(^FH(114,RECIPE,0))
+ . D ADD($P(PAIR,U)_" | Portions: "_$P(PAIR,U,2)_" | Quantity: "_$$QUANTITY(AMOUNT,$P(INGREDIENT,U,16)))
+ . S MEAL=0 F  S MEAL=$O(USES(RECIPE,MEAL)) Q:MEAL'>0!(NEXT'="")  D
+ . . D ADD("  "_$P(PAIR,U)_" | Meal: "_$P($G(^FH(116.1,MEAL,0)),U))
+ . . S CYCLE=0 F  S CYCLE=$O(WHEN(MEAL,CYCLE)) Q:CYCLE'>0!(NEXT'="")  D
+ . . . S DAY=0 F  S DAY=$O(WHEN(MEAL,CYCLE,DAY)) Q:DAY'>0!(NEXT'="")  D
+ . . . . S PART=0 F  S PART=$O(WHEN(MEAL,CYCLE,DAY,PART)) Q:PART'>0!(NEXT'="")  D ADD("  "_$P(PAIR,U)_" | Cycle: "_$P($G(^FH(116,CYCLE,0)),U)_" | Day "_DAY_" | "_$P("Breakfast^Noon^Evening",U,PART-1))
+ I 'COUNT S TEXT=TEXT_CRLF_"No recipes found on this page."
+ Q
+ ;
+QUANTITY(AMOUNT,UNIT)
+ N A1,A2,A3,P1,P2,P0,K,S1,TYP,U1,U2,Y1,Y2,UNT,Y
+ S UNT=UNIT,Y=AMOUNT
+ D EN2^FHREC1
+ Q Y
+ ;
+INVENTORY
+ N MODE,MONTH,GROUP,FILTER,DATE,LOC,ID,NODE,NAME,KEY,ORDER,FOOD,TALLY,TOTAL,ROW,SEEN,POS,ISMONTH
+ I QUERY=""!(QUERY="?") S TEXT="Enter W (worksheet) or R (report), followed by |YYYY-MM|F (food group) or |YYYY-MM|S (storage). Optionally add |ALL, a food group 1–6 or an exact storage name. For example R|2026-11|F|ALL." Q
+ S MODE=$P(QUERY,"|"),MONTH=$P(QUERY,"|",2),GROUP=$P(QUERY,"|",3),FILTER=$P(QUERY,"|",4)
+ I (MODE'="W"&(MODE'="R"))!($L(QUERY,"|")>4) S STATE="INVALID" Q
+ S:MONTH="" MONTH=$E(DT+17000000,1,4)_"-"_$E(DT,4,5)
+ S:GROUP="" GROUP="F"
+ S:FILTER="" FILTER="ALL"
+ I MONTH'?4N1"-"2N!(+$P(MONTH,"-",2)<1)!(+$P(MONTH,"-",2)>12) S STATE="INVALID" Q
+ S DATE=($P(MONTH,"-")-1700)_$P(MONTH,"-",2)_"00"
+ I DATE<1000000!(DATE>(DT\100*100))!(GROUP'="F"&(GROUP'="S")) S STATE="INVALID" Q
+ I MODE="R",GROUP'="F" S STATE="INVALID" Q
+ I GROUP="F",FILTER'="ALL",(FILTER'?1N!(FILTER<1)!(FILTER>6)) S STATE="INVALID" Q
+ I GROUP="S",'$$VISIBLE^ZVCFDICT(113.1) S STATE="NO_ACCESS" Q
+ I GROUP="S",FILTER'="ALL",'$D(^FH(113.1,"B",FILTER)) S STATE="NOT_FOUND" Q
+ S ID=0,TOTAL=0
+ F  S ID=$O(^FHING(ID)) Q:ID'>0  D
+ . S NODE=$G(^FHING(ID,0)) Q:$P(NODE,U,19)'="Y"
+ . S LOC=+$P(NODE,U,12),NAME=$P(NODE,U),FOOD=+$P(NODE,U,13),KEY=""
+ . I FOOD<1!(FOOD>6) S FOOD=7
+ . I GROUP="F",FILTER'="ALL",FOOD'=FILTER Q
+ . I GROUP="S" D  Q:KEY=""
+ . . S LOC=$G(^FH(113.1,LOC,0)),POS=+$P(LOC,U,3),LOC=$P(LOC,U)
+ . . I FILTER'="ALL",FILTER'=LOC Q
+ . . S KEY=$S(POS<1:99,POS<10:"0"_POS,1:POS)_" "_$S(LOC="":"Unclassified",1:LOC)
+ . I GROUP="F" S KEY=FOOD_" "_$P("Meat Products^Milk Products^Fruits & Vegetables^Breads^Commercial Nutrition Supplements^Miscellaneous^Unclassified",U,FOOD)
+ . S ORDER(KEY,NAME,ID)=NODE
+ . I MODE="R" S TALLY(KEY)=$G(TALLY(KEY))+(+$P(NODE,U,9)*+$P(NODE,U,11)),TOTAL=TOTAL+(+$P(NODE,U,9)*+$P(NODE,U,11))
+ S TEXT="Inventory "_$S(MODE="W":"Worksheet",1:"Report")_" | "_MONTH,KEY=""
+ F  S KEY=$O(ORDER(KEY)) Q:KEY=""!(NEXT'="")!(STATE'="OK")  D
+ . S NAME="" F  S NAME=$O(ORDER(KEY,NAME)) Q:NAME=""!(NEXT'="")!(STATE'="OK")  D
+ . . S ID=0 F  S ID=$O(ORDER(KEY,NAME,ID)) Q:ID'>0!(NEXT'="")!(STATE'="OK")  D
+ . . . S NODE=ORDER(KEY,NAME,ID)
+ . . . S ROW=KEY_" | "_NAME_" | Item #: "_$E($P(NODE,U,25),1,5)_" | Purchase unit: "_$P(NODE,U,5)
+ . . . S ROW=ROW_CRLF_"Item cost: "_$J(+$P(NODE,U,9),0,3)_" | Quantity on hand: "_$J(+$P(NODE,U,11),0,2)
+ . . . I MODE="W" S ROW=ROW_" | Last cost update: "_$$FMTE^XLFDT($P(NODE,U,23),5)_" | Current QOH: ______"
+ . . . I MODE="R" S ROW=ROW_" | Total cost: "_$J(+$P(NODE,U,9)*+$P(NODE,U,11),0,2)
+ . . . D ADD(ROW)
+ . I MODE="R",NEXT="" D ADD(KEY_" subtotal: "_$J(TALLY(KEY),0,2))
+ I MODE="R",NEXT="",FILTER="ALL" D ADD("Grand total: "_$J(TOTAL,0,2))
+ I 'COUNT S TEXT=TEXT_CRLF_"No inventory ingredients were found on this page."
+ Q
+ ;
+ADD(ROW)
+ S RANK=RANK+1
+ Q:RANK'>+AFTER
+ I (COUNT=18)!(($L($ZCONVERT(TEXT_ROW,"O","UTF8"))+4)>6000) S:COUNT NEXT=RANK-1 S:'COUNT STATE="TOO_LARGE" Q
+ S TEXT=TEXT_CRLF_CRLF_ROW,COUNT=COUNT+1
+ Q

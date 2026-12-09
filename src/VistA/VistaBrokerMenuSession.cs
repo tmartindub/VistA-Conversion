@@ -30,6 +30,21 @@ namespace VistaStartup
         private const string MailTranscriptsProcedure = "ZVC MAIL TRANSCRIPTS";
         private const string LibraryRecipientsProcedure = "ZVC LIBRARY RECIPIENTS";
         private const string KernelCatalogProcedure = "ZVC KERNEL CATALOG";
+        private const string EngineeringDisplayProcedure = "ZVC ENGINEERING DISPLAY";
+        private const string EngineeringEquipmentProcedure = "ZVC ENGINEERING EQUIPMENT";
+        private const string EngineeringProjectProcedure = "ZVC ENGINEERING PROJECT";
+        private const string DieteticsActivityProcedure = "ZVC DIETETICS ACTIVITY";
+        private const string DieteticsIngredientsProcedure = "ZVC DIETETICS INGREDIENTS";
+        private const string DieteticsMenusProcedure = "ZVC DIETETICS MENUS";
+        private const string ClinicCatalogProcedure = "ZVC CLINIC CATALOG";
+        private const string SchedulingAppointmentsProcedure = "ZVC SCHED APPT READ";
+        private const string SchedulingEnrollmentProcedure = "ZVC SCHED ENROLL READ";
+        private const string FileManRecordsProcedure = "ZVC FILEMAN RECORDS";
+        private const string FileManFormatsProcedure = "ZVC FILEMAN FORMATS";
+        private const string KernelReferencesProcedure = "ZVC KERNEL REFERENCES";
+        private const string KernelStatisticsProcedure = "ZVC KERNEL STATISTICS";
+        private const string InpatientReportsProcedure = "ZVC INPATIENT REPORTS";
+        private const string InpatientInquiriesProcedure = "ZVC INPATIENT INQUIRIES";
         private const string ContextName = "ZVC VISTA WORKSPACE";
         private const string ReadMenuProcedure = "ZVC MENU READ";
         private const string SearchMenuProcedure = "ZVC MENU JUMP";
@@ -234,6 +249,81 @@ namespace VistaStartup
                 case "XQOOSHOW":
                     return Request(() => MailManReader.ReadNativeReport(
                         CallProcedure(KernelCatalogProcedure, option, value, after)));
+                case "ENINVINV":
+                case "ENFS-2162-DISPLAY":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(EngineeringDisplayProcedure, option, value, after)));
+                case "ENEQ-FAILURE":
+                case "ENEQ-SYSTEM":
+                case "ENEQHID":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(EngineeringEquipmentProcedure, option, value, after)));
+                case "ENDSY":
+                case "ENPROJSTAT":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(EngineeringProjectProcedure, option, value, after)));
+                case "FHADMR2":
+                case "FHADMR3":
+                case "FHADMR5":
+                case "FHCMRR2":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(DieteticsActivityProcedure, option, value, after)));
+                case "FHING11":
+                case "FHING13":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(DieteticsIngredientsProcedure, option, value, after)));
+                case "FHMTKT":
+                case "FHPRC11":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(DieteticsMenusProcedure, option, value, after)));
+                case "SDCLINIC":
+                case "SDCLINLIST":
+                case "SD CLN STOP CODE REP":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(ClinicCatalogProcedure, option, value, after)));
+                case "SD DISPLAY AVAIL REPORT":
+                case "SD NOSHOW REPORT":
+                case "SDLIST":
+                case "SDAM CANCELLED CLINIC RPT":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(SchedulingAppointmentsProcedure, option, value, after)));
+                case "SDAM RPT WAITING TIME":
+                case "SDCLINIC ASSIGNMENT":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(SchedulingEnrollmentProcedure, option, value, after)));
+                case "DIINQUIRE":
+                case "DIPRINT":
+                case "DISEARCH":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(FileManRecordsProcedure, option, value, after)));
+                case "DDXP FORMAT DOCUMENTATION":
+                case "DIFG DISPLAY":
+                case "DIFG VIEW":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(FileManFormatsProcedure, option, value, after)));
+                case "XQHELP-LIST":
+                case "XQHELP-XREF":
+                case "XQHELP-UPDATE":
+                case "XUPRINT":
+                case "XUXREF":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(KernelReferencesProcedure, option, value, after)));
+                case "XTPM PATCH STATISTICS":
+                case "XU CHECKSUM REPORT":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(KernelStatisticsProcedure, option, value, after)));
+                case "DG ABSENCE OUTPUT":
+                case "DG ASIH LIST":
+                case "DG DISPOSITION SUMMARY":
+                case "DG INPATIENT HISTORICAL":
+                case "DG INPATIENT LIST":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(InpatientReportsProcedure, option, value, after)));
+                case "DG INPATIENT INQUIRY EXTENDED":
+                case "DG PTF COMPREHENSIVE INQUIRY":
+                case "DG REGISTRATION VIEW":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(InpatientInquiriesProcedure, option, value, after)));
                 default:
                     throw new ArgumentOutOfRangeException(nameof(option));
             }

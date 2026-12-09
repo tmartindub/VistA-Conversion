@@ -236,7 +236,17 @@ namespace VistaStartup
                         case "ENPLM20": expectedType = 'I'; break;
                         case "ENPMHOURS":
                         case "XUDISPLAY":
+                        case "XQHELP-UPDATE":
+                        case "XUPRINT":
                         case "XULIST": expectedType = 'P'; break;
+                        case "SDCLINIC":
+                        case "SDAM CANCELLED CLINIC RPT":
+                        case "DIINQUIRE":
+                        case "DIPRINT":
+                        case "DISEARCH":
+                        case "DDXP FORMAT DOCUMENTATION":
+                        case "DIFG DISPLAY":
+                        case "DIFG VIEW":
                         case "PSJI DRUG FORM": expectedType = 'A'; break;
                         default: expectedType = 'R'; break;
                     }
@@ -329,6 +339,51 @@ namespace VistaStartup
                 case "XUDISPLAY": return "Display Device Data";
                 case "XULIST": return "List Terminal Types";
                 case "XQOOSHOW": return "List Defined Option Sets";
+                case "ENINVINV": return "Display Equipment Record";
+                case "ENFS-2162-DISPLAY": return "Display 2162 Report";
+                case "ENEQ-FAILURE": return "Failure Rate Report";
+                case "ENEQ-SYSTEM": return "Parent System/Component Hierarchy Report";
+                case "ENEQHID": return "Print Equip. History by Entry Number";
+                case "ENDSY": return "Display Work Order";
+                case "ENPROJSTAT": return "Print Project Status Report";
+                case "FHADMR2": return "Served Meals Report";
+                case "FHADMR3": return "Additional Meals Report";
+                case "FHADMR5": return "Staffing Data Report";
+                case "FHCMRR2": return "Cost of Meals Served Report";
+                case "FHING11": return "List Recipes Containing an Ingredient";
+                case "FHING13": return "Display Ingredient Inventory List";
+                case "FHMTKT": return "List Diet Patterns";
+                case "FHPRC11": return "Print Daily Diet Menus";
+                case "SDCLINIC": return "Clinic Profile";
+                case "SDCLINLIST": return "Clinic List (Day of Week)";
+                case "SD CLN STOP CODE REP": return "Non-Conforming Clinics Stop Code Report";
+                case "SD DISPLAY AVAIL REPORT": return "Display Clinic Availability Report";
+                case "SD NOSHOW REPORT": return "No-Show Report";
+                case "SDLIST": return "Appointment List";
+                case "SDAM CANCELLED CLINIC RPT": return "Cancelled Clinic Report";
+                case "SDAM RPT WAITING TIME": return "Appointment Waiting Time Report";
+                case "SDCLINIC ASSIGNMENT": return "Clinic Assignment Listing";
+                case "DIINQUIRE": return "Inquire to File Entries";
+                case "DIPRINT": return "Print File Entries";
+                case "DISEARCH": return "Search File Entries";
+                case "DDXP FORMAT DOCUMENTATION": return "Print Format Documentation";
+                case "DIFG DISPLAY": return "Display Filegram Template";
+                case "DIFG VIEW": return "View Filegram";
+                case "XQHELP-LIST": return "List Help Frames";
+                case "XQHELP-XREF": return "Cross Reference Help Frames";
+                case "XQHELP-UPDATE": return "New/Revised Help Frames";
+                case "XUPRINT": return "Print Option File";
+                case "XUXREF": return "List Options by Parents and Use";
+                case "XTPM PATCH STATISTICS": return "Patch Statistics by Reporting Group";
+                case "XU CHECKSUM REPORT": return "Compare local/national checksums report";
+                case "DG ABSENCE OUTPUT": return "Absence List";
+                case "DG ASIH LIST": return "ASIH Listing";
+                case "DG DISPOSITION SUMMARY": return "Summary of Dispositions";
+                case "DG INPATIENT HISTORICAL": return "Historical Inpatient Listing";
+                case "DG INPATIENT LIST": return "Inpatient Listing";
+                case "DG INPATIENT INQUIRY EXTENDED": return "Detailed Inpatient Inquiry";
+                case "DG PTF COMPREHENSIVE INQUIRY": return "Inquire PTF Record";
+                case "DG REGISTRATION VIEW": return "View Registration Data";
                 default: return null;
             }
         }

@@ -1,0 +1,227 @@
+ROUTINE ZVCENGWO [Type=MAC]
+ZVCENGWO ; VistA Conversion - Engineering work order display and project progress
+ Q
+ ;
+QUERY(REPLY,OPTION,WIRE,AFTER) ; RPC ZVC ENGINEERING PROJECT
+ N U,DT,CRLF,ENTRY,FILE,QUERY,TEXT,NEXT,STATE,EX,ACCESS,ITEM,PAGE,OFFSET,MODE,ROWS,COUNT
+ S U="^",DT=$$DT^XLFDT(),CRLF=$C(13,10),REPLY="REPORT|2|INVALID||"
+ S OPTION=$G(OPTION),WIRE=$G(WIRE),AFTER=$G(AFTER)
+ I (OPTION'="ENDSY")&(OPTION'="ENPROJSTAT") Q
+ S FILE=$S(OPTION="ENDSY":6920,1:6925),ENTRY=$S(FILE=6920:"DSY^ENWO1",1:"SINGLE^ENPRP"),REPLY="REPORT|2|NO_ACCESS||"
+ I '$$AUTHORIZED^ZVCENGVW(OPTION,"R",ENTRY) Q
+ I '$$READABLE^ZVCENGSC(FILE) Q
+ S REPLY="REPORT|2|INVALID||",QUERY=""
+ I AFTER'="",('$$NUMBER^ZVCENGVW(AFTER)!(AFTER>2999)) Q
+ I WIRE'="",'$$DECODE^ZVCPAT(WIRE,.QUERY) Q
+ S QUERY=$$TRIM^XLFSTR(QUERY)
+ I ($L(QUERY)>90)!(QUERY?.E1C.E) Q
+ S (TEXT,NEXT)="",STATE="OK",COUNT=0
+ TRY {
+  I (QUERY="")!(QUERY="?")!(QUERY="??") D HELP(FILE,AFTER)
+  I QUERY'="",QUERY'="?",QUERY'="??" D
+  . I FILE=6920 D WORK(QUERY,AFTER)
+  . I FILE=6925 D PROJECT(QUERY,AFTER)
+  I STATE="OK" S TEXT=$$ENCODE^ZVCPAT(TEXT) S:(13+$L(NEXT)+$L(TEXT))>8192 STATE="TOO_LARGE"
+ } CATCH EX {
+  S STATE="ERROR"
+ }
+ S REPLY="REPORT|2|"_STATE_"||"
+ I STATE="OK" S REPLY="REPORT|2|OK|"_NEXT_"|"_TEXT
+ Q
+ ;
+HELP(FILE,AFTER)
+ I AFTER'="" S STATE="INVALID" Q
+ I FILE=6925 D  Q
+ . I '$$LINE^ZVCENGVW("Enter a project number. Add |1 for the first page, |2 for the second, or |B for both (default).") S STATE="TOO_LARGE"
+ I '$$LINE^ZVCENGVW("Enter a work order number. Use E. for an equipment ID or L. for a location lookup.") S STATE="TOO_LARGE" Q
+ I '$$LINE^ZVCENGVW("This view displays the work order. Editing, Accounting and printing are separate operations.") S STATE="TOO_LARGE"
+ Q
+ ;
+WORK(QUERY,AFTER)
+ N TITLE,ORIGINAL,NUMBER,SPEC,N,FIELD,LABEL,X,EQ,POS,NODE,TECH,SHOP,REF,ALERT
+ I $L(QUERY,"|")'=1 S STATE="INVALID" Q
+ I $T(ENZWO1^ENZWO1)'=""!($T(ENZWO2^ENZWO2)'="")!$D(^DIPT("B","ENZWO.LOCAL")) S STATE="NO_ACCESS" Q
+ S ITEM=$$WORKMATCH(QUERY) Q:'ITEM
+ S PAGE=$S(AFTER="":1,1:AFTER\1000),OFFSET=+AFTER#1000
+ I PAGE'=1 S STATE="INVALID" Q
+ S NUMBER=$$GET1^DIQ(6920,ITEM_",",.01),ORIGINAL=$$GET1^DIQ(6920,ITEM_",",.05)
+ S TITLE="WORK ORDER # "_NUMBER
+ I ORIGINAL'="",ORIGINAL'=NUMBER S TITLE=TITLE_" (Original # "_ORIGINAL_")"
+ S SPEC="16;1;2;3;4;32;6;7;8;7.5;9;10;17;18;19;21;0;21.9;22.3;22.5;23;20;31;0;35.5;37;38;37.5;47;0;36;39"
+ S LABEL="Primary employee;Request date;Request mode;Location;Bed #;Status;Task description;Contact;Phone;Entered by;Shop;Date assigned;Priority;Equipment ID;Local ID;Equipment category;Condition;Manufacturer"
+ S LABEL=LABEL_";Model;Serial #;Owner/department;PM #;Parts order;Work action;Work center;Total hours;Total material cost;Total labor cost;Vendor service cost;Assigned technicians;Date complete;Work performed"
+ S EQ=+$$GET1^DIQ(6920,ITEM_",",18,"I")
+ F N=1:1:32 Q:STATE'="OK"  D
+ . S FIELD=+$P(SPEC,";",N),X=$P(LABEL,";",N)
+ . I N=6,$E(NUMBER,1,3)="PM-" S FIELD=35.2,X="PM status"
+ . I FIELD D COLLECT^ZVCENGSC(X_": "_$$FIELD^ZVCENGEQ(6920,ITEM,FIELD)) Q
+ . I N=17,EQ D  Q
+ . . I '$$READABLE^ZVCENGSC(6914) S STATE="NO_ACCESS" Q
+ . . D COLLECT^ZVCENGSC(X_": "_$$GET1^DIQ(6914,EQ_",",53))
+ . I N=24 D WORKACT(ITEM) Q
+ . I N=30 D WORKTECH(ITEM)
+ S POS=0
+ I STATE="OK",$O(^ENG(6920,ITEM,6,0)) D COLLECT^ZVCENGSC("Comments:")
+ F  S POS=$O(^ENG(6920,ITEM,6,POS)) Q:POS'>0!(STATE'="OK")  D COLLECT^ZVCENGSC("  "_$G(^ENG(6920,ITEM,6,POS,0)))
+ I EQ,STATE="OK" D EQUIPMENT(EQ,ITEM)
+ D PRINT^ZVCENGSC(TITLE,1,OFFSET,1)
+ Q
+ ;
+WORKMATCH(QUERY)
+ N PREFIX,VALUE,INDEX,ERRORS,MATCHES,COUNT,POS
+ S QUERY=$$UP^XLFSTR(QUERY),PREFIX=$E(QUERY,1,2)
+ I (PREFIX'="E.")&(PREFIX'="L.") Q $$MATCH^ZVCENGVW(6920,QUERY)
+ S VALUE=$E(QUERY,3,90),INDEX=$S(PREFIX="E.":"G",1:"C")
+ I VALUE="" S STATE="INVALID" Q 0
+ I $D(^DD(6920,0,"LOOK"))!$D(^DD(6920,0,"ACT")) S STATE="NO_ACCESS" Q 0
+ D FIND^DIC(6920,"","@;.01E","O",VALUE,21,INDEX,"","","MATCHES","ERRORS")
+ I $D(ERRORS("DIERR")) S STATE="ERROR" Q 0
+ S COUNT=+$G(MATCHES("DILIST",0))
+ I 'COUNT S STATE="NOT_FOUND" Q 0
+ I COUNT=1,'+$P($G(MATCHES("DILIST",0)),U,3) Q +$G(MATCHES("DILIST",2,1))
+ I '$$LINE^ZVCENGVW("Choose a complete work order number from these matches.") S STATE="TOO_LARGE" Q 0
+ S POS=0
+ F  S POS=$O(MATCHES("DILIST",2,POS)) Q:'POS!(POS>20)!(STATE'="OK")  D
+ . I '$$LINE^ZVCENGVW($G(MATCHES("DILIST","ID",POS,.01))) S STATE="TOO_LARGE"
+ Q 0
+ ;
+WORKACT(ITEM)
+ N POS,REF
+ S POS=0
+ F  S POS=$O(^ENG(6920,ITEM,8,POS)) Q:POS'>0!(STATE'="OK")  D
+ . S REF=+$P($G(^ENG(6920,ITEM,8,POS,0)),U) Q:'REF
+ . I '$$READABLE^ZVCENGSC(6920.1) S STATE="NO_ACCESS" Q
+ . D COLLECT^ZVCENGSC("Work action: "_$$GET1^DIQ(6920.1,REF_",",.01))
+ Q
+ ;
+WORKTECH(ITEM)
+ N POS,NODE,TECH,SHOP
+ S POS=0
+ F  S POS=$O(^ENG(6920,ITEM,7,POS)) Q:POS'>0!(STATE'="OK")  D
+ . S NODE=$G(^ENG(6920,ITEM,7,POS,0)),TECH=+$P(NODE,U),SHOP=+$P(NODE,U,3)
+ . I TECH,'$$READABLE^ZVCENGSC(6929) S STATE="NO_ACCESS" Q
+ . I SHOP,'$$READABLE^ZVCENGSC(6922) S STATE="NO_ACCESS" Q
+ . D COLLECT^ZVCENGSC("Assigned technician: "_$P($G(^ENG("EMP",TECH,0)),U)_" | Hours: "_$P(NODE,U,2)_" | Shop: "_$P($G(^DIC(6922,SHOP,0)),U))
+ Q
+ ;
+EQUIPMENT(EQ,ITEM)
+ N DATE,STATUS,NODE,POS,ORDER,LIMIT,H
+ I '$$READABLE^ZVCENGSC(6914) S STATE="NO_ACCESS" Q
+ S DATE=$$GET1^DIQ(6914,EQ_",",14),STATUS=$$GET1^DIQ(6914,EQ_",",20)
+ I DATE'="" D COLLECT^ZVCENGSC("Warranty expiration: "_DATE)
+ I $$GET1^DIQ(6914,EQ_",",27)="YES" D COLLECT^ZVCENGSC("JCAHO: Yes")
+ I $P($G(^ENG(6914,EQ,0)),U,5) D COLLECT^ZVCENGSC("Equipment must be isolated and rendered inoperative before service.")
+ I (STATUS="TURNED IN")!(STATUS="LOST OR STOLEN") D COLLECT^ZVCENGSC("Equipment status: "_STATUS)
+ S POS=0
+ F H=1:1:50000 S POS=$O(^ENG(6914,EQ,6,POS)) Q:POS'>0  D  Q:NODE'=""
+ . S NODE=$G(^ENG(6914,EQ,6,POS,0))
+ . I $E($P(NODE,U,2),1,3)'="PM-" S NODE=""
+ I POS>0,$P(NODE,U,3)["D" D COLLECT^ZVCENGSC("Last PMI was deferred.")
+ I $E($G(^ENG(6920,ITEM,0)),1,3)="PM-" Q
+ S POS="",LIMIT=0
+ F H=1:1:30 S POS=$O(^ENG(6920,"G",EQ,POS),-1) Q:POS'>0!(STATE'="OK")  D
+ . Q:POS=ITEM
+ . S NODE=$G(^ENG(6920,POS,0)) Q:NODE=""
+ . Q:$P($G(^ENG(6920,POS,5)),U,2)'=""
+ . S LIMIT=LIMIT+1 I LIMIT>9 Q
+ . S ORDER=$P(NODE,U)
+ . D COLLECT^ZVCENGSC("Other open work order: "_ORDER_" | "_$S($E(ORDER,1,3)="PM-":$P($G(^ENG(6920,POS,5)),U,7),1:$P($G(^ENG(6920,POS,1)),U,2)))
+ I LIMIT>9 D COLLECT^ZVCENGSC("There are additional open work orders.")
+ Q
+ ;
+PROJECT(QUERY,AFTER)
+ N SPEC,PART,LAST,PROGRAM,FACILITY,STATION
+ I $L(QUERY,"|")>2 S STATE="INVALID" Q
+ S SPEC=$P(QUERY,"|"),MODE=$$UP^XLFSTR($P(QUERY,"|",2))
+ I MODE="" S MODE="B"
+ I (MODE'="B")&(MODE'=1)&(MODE'=2) S STATE="INVALID" Q
+ S ITEM=$$MATCH^ZVCENGVW(6925,SPEC) Q:'ITEM
+ S PAGE=$S(AFTER="":$S(MODE=2:2,1:1),1:AFTER\1000),OFFSET=+AFTER#1000,LAST=$S(MODE=1:1,1:2)
+ I (PAGE<1)!(PAGE>LAST)!((MODE=2)&(PAGE'=2)) S STATE="INVALID" Q
+ D PAIR("Project #",.01,0),PAIR("Reporting period",1,15),PAIR("Title",2,15.1),PAIR("Facility",3,15.3)
+ S FACILITY=+$$GET1^DIQ(6925,ITEM_",",3,"I")
+ I FACILITY,STATE="OK" D COLLECT^ZVCENGSC("Facility number: "_$$GET1^DIQ(4,FACILITY_",",99))
+ D PAIR("Division",176,159.15),PAIR("Facility type",158,159.1)
+ I STATE="OK",$$GET1^DIQ(6925,ITEM_",",158,"I")'="VHA" D
+ . I '$$READABLE^ZVCENGSC(6910) S STATE="NO_ACCESS" Q
+ . S STATION=$G(^DIC(6910,1,0)) D COLLECT^ZVCENGSC("Servicing facility: "_$P(STATION,U)_" ("_$P(STATION,U,2)_")")
+ S PROGRAM=$$GET1^DIQ(6925,ITEM_",",155,"I")
+ I "^MA^MI^"[(U_PROGRAM_U),$$GET1^DIQ(6925,ITEM_",",158.1,"I")'="",'$$READABLE^ZVCENGSC(7336.8) S STATE="NO_ACCESS"
+ D PAIR("FMS #",.05,0)
+ I PAGE=1 D PROGRESS
+ I PAGE=2 D CONTRACT
+ I STATE="OK" D COLLECT^ZVCENGSC("* indicates a change since the last transmission.")
+ D PRINT^ZVCENGSC("CONSTRUCTION PROJECT PROGRESS REPORT - Page "_PAGE,PAGE,OFFSET,LAST)
+ Q
+ ;
+PROGRESS
+ N PROGRAM,POS,ROW,CURRENT,PRIOR,CONVERT,NAME,NODE,RESULT
+ D PAIR("Program",155,159),PAIR("Status",6,15.8),PAIR("Project category",158.1,159.2),PAIR("Budget category",158.2,159.3)
+ S PROGRAM=$$GET1^DIQ(6925,ITEM_",",155,"I")
+ I "^NR^SL^"[(U_PROGRAM_U) D PAIR("Bonus",158.8,159.9)
+ I "^NR^SL^"'[(U_PROGRAM_U) D COLLECT^ZVCENGSC("Bonus: NA")
+ S RESULT=(PROGRAM="NR")&($P($G(^ENG("PROJ",ITEM,52)),U,7)'="N")
+ I RESULT D PAIR("EPA reporting category",158.7,159.8)
+ I 'RESULT D COLLECT^ZVCENGSC("EPA reporting category: NA")
+ D PAIR("NHCU authorized beds",165.1,185.1),PAIR("NHCU new",158.3,159.4),PAIR("NHCU renovated",158.4,159.5),PAIR("NHCU converted",158.5,159.6)
+ S POS=0
+ F  S POS=$O(^ENG("PROJ",ITEM,58,POS)) Q:POS'>0!(STATE'="OK")  D
+ . S NODE=$G(^ENG("PROJ",ITEM,58,POS,0)),NAME=$P(NODE,U) I NAME'="" S CONVERT(NAME)=$P(NODE,U,2)
+ S POS=0
+ F  S POS=$O(^ENG("PROJ",ITEM,57,POS)) Q:POS'>0!(STATE'="OK")  D
+ . S NODE=$G(^ENG("PROJ",ITEM,57,POS,0)),NAME=$P(NODE,U) Q:NAME=""
+ . D CHANGE("NHCU converted from "_$$EXTERNAL^DILFD(6925.0166,.01,"",NAME),$P(NODE,U,2),$G(CONVERT(NAME)))
+ D PAIR("Design funding FY",3.45,15.4),PAIR("Design method",7,15.9),PAIR("Design approved",5,15.7),PAIR("Design obligated",82,0)
+ D PAIR("Construction funding FY",3.5,15.5),PAIR("Construction method",8,16),PAIR("Construction approved",4,15.6),PAIR("Construction obligated",129,0)
+ S CURRENT=$$GET1^DIQ(6925,ITEM_",",5)+$$GET1^DIQ(6925,ITEM_",",4),PRIOR=$$GET1^DIQ(6925,ITEM_",",15.7)+$$GET1^DIQ(6925,ITEM_",",15.6)
+ D CHANGE("Total approved",CURRENT,PRIOR),PAIR("Total obligated",130,0)
+ D MILESTONES(ITEM)
+ D PAIR("Progress note",146,146.1)
+ Q
+ ;
+MILESTONES(ITEM)
+ N ENMS,APPL,I,T,PLAN,OPlan,MAIN,OLD,PCT
+ I STATE'="OK" Q
+ S APPL=$$MSL^ENPRUTL(ITEM) D MSD^ENPRUTL(ITEM,1)
+ D COLLECT^ZVCENGSC("Milestone | % complete | planned quarter | planned | revised/actual | previous")
+ F I=1:1:22 Q:STATE'="OK"  D
+ . S T=$$MS^ENPRUTL(I)
+ . I '$P(APPL,U,I) D COLLECT^ZVCENGSC(T_" | NA") Q
+ . S PLAN=$$EXTD^ENPRP2($G(ENMS("P",I)),0),OPlan=$$EXTD^ENPRP2($G(ENMS("P0",I)),0)
+ . S MAIN=$S($G(ENMS("A",I))'="":$$EXTD^ENPRP2(ENMS("A",I),1)_"A",1:$$EXTD^ENPRP2($G(ENMS("R",I)),1))
+ . S OLD=$S($G(ENMS("A0",I))'="":$$EXTD^ENPRP2(ENMS("A0",I),1)_"A",1:$$EXTD^ENPRP2($G(ENMS("R0",I)),1))
+ . S PCT=$G(ENMS("%",I))
+ . I PCT'="",$G(ENMS("%0",I))'=PCT S PCT=PCT_" ("_$G(ENMS("%0",I))_")"
+ . I OPlan'="",OPlan'=PLAN S PLAN=PLAN_"*"
+ . I MAIN'=OLD S MAIN=MAIN_"*"
+ . D COLLECT^ZVCENGSC(T_" | "_PCT_" | "_$$QTR^ENPRP2($G(ENMS("P",I)))_" | "_PLAN_" | "_MAIN_" | "_$S(MAIN'=OLD:OLD,1:""))
+ Q
+ ;
+CONTRACT
+ N ROW,ADD,SUB,TOTAL
+ D COLLECT^ZVCENGSC("A/E CONTRACT AND SUPPLEMENTAL AGREEMENTS")
+ D PAIR("A/E contract",70,90),PAIR("Original award",71.6,90.25),PAIR("Name",85,0)
+ D PAIR("Additions (#)",77,91),PAIR("Additions ($)",78,91.1),PAIR("Deductions (#)",79,91.2),PAIR("Deductions ($)",80,91.3),PAIR("Net agreements",81,0)
+ D PAIR("Study",71.7,90.3),PAIR("Schematics",72,90.4),PAIR("Site survey",72.3,90.45),PAIR("Design development",72.5,90.5)
+ D PAIR("Construction documents",73,90.6),PAIR("Site visits",74,90.7),PAIR("Construction period services",75,90.8),PAIR("Other services",75.5,90.9),PAIR("Subtotal",76,0)
+ D COLLECT^ZVCENGSC("CONSTRUCTION CONTRACT AND SUPPLEMENTAL AGREEMENTS")
+ D PAIR("Construction contract",105,110),PAIR("Original award",106,110.3),PAIR("Name",115,0)
+ D PAIR("Additions (#)",125,135),PAIR("Additions ($)",126,135.1),PAIR("Deductions (#)",127,135.2),PAIR("Deductions ($)",128,135.3)
+ D PAIR("Net agreements",128.2,0),PAIR("Extension days",129.1,135.4)
+ D COLLECT^ZVCENGSC("P & H OBLIGATIONS")
+ D PAIR("Labor to date",107,110.4),PAIR("Materials to date",108,110.5),PAIR("Total P & H",109,0)
+ Q
+ ;
+PAIR(LABEL,FIELD,PREVIOUS)
+ N CURRENT,OLD
+ I STATE'="OK" Q
+ S CURRENT=$$FIELD^ZVCENGEQ(6925,ITEM,FIELD)
+ I STATE'="OK" Q
+ I 'PREVIOUS D COLLECT^ZVCENGSC(LABEL_": "_CURRENT) Q
+ S OLD=$$FIELD^ZVCENGEQ(6925,ITEM,PREVIOUS)
+ I STATE="OK" D CHANGE(LABEL,CURRENT,OLD)
+ Q
+ ;
+CHANGE(LABEL,CURRENT,OLD)
+ D COLLECT^ZVCENGSC(LABEL_": "_CURRENT_$S(CURRENT=OLD:"",OLD="":"*",1:"* ("_OLD_")"))
+ Q

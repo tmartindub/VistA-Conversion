@@ -73,6 +73,7 @@ internal static class KernelMenuTests
             OpensPatientInquiryFromVerifiedJump,
             RejectsUnavailableOrChangedPatientInquiry,
             OpensOnlyExplicitlySelectedKernelWorkflows,
+            OpensMappedReportsOnlyForTheirInstalledOptionType,
             RevalidatesNativeWorkflowJumpBeforeOpening,
             ReadsAllPagesInEdgeOrder,
             RejectsMalformedResponse
@@ -928,6 +929,37 @@ internal static class KernelMenuTests
         Require(close.EndsSession && close.WorkflowOption == null, "Halt did not request sign-out.");
         var child = navigation.Submit("SM");
         Require(child.Title == "Submenu" && child.WorkflowOption == null, "The submenu did not open.");
+    }
+
+    private static void OpensMappedReportsOnlyForTheirInstalledOptionType()
+    {
+        var cases = new[]
+        {
+            new { Name = "ENPLM20", Type = 'I' },
+            new { Name = "ENPMHOURS", Type = 'P' },
+            new { Name = "XQHELP-UPDATE", Type = 'P' },
+            new { Name = "DISEARCH", Type = 'A' },
+            new { Name = "SDCLINIC", Type = 'A' },
+            new { Name = "DG REGISTRATION VIEW", Type = 'R' },
+            new { Name = "LBRY RECIPIENTS", Type = 'R' }
+        };
+        foreach (var workflow in cases)
+        {
+            const string header = "MENU|1|OK|Options|\r\n";
+            string current = header + "ITEM|1|" + workflow.Type + "|RUN|Report|LEGACY|" + workflow.Name + "|\r\n";
+            var navigation = new VistaMenuNavigation((group, path, offset) => current);
+            var menu = navigation.OpenGroup(VistaMenuGroup.Primary);
+            Require(navigation.Submit("RUN").WorkflowOption == workflow.Name,
+                "Typed entry did not open " + workflow.Name + ".");
+            Require(navigation.Select(menu.Choices.Single()).WorkflowOption == workflow.Name,
+                "Click did not open " + workflow.Name + ".");
+
+            char wrongType = workflow.Type == 'R' ? 'A' : 'R';
+            current = header + "ITEM|1|" + wrongType + "|RUN|Report|LEGACY|" + workflow.Name + "|\r\n";
+            menu = navigation.OpenGroup(VistaMenuGroup.Primary);
+            Require(navigation.Select(menu.Choices.Single()).WorkflowOption == null,
+                "A changed option type still opened " + workflow.Name + ".");
+        }
     }
 
     private static void RevalidatesNativeWorkflowJumpBeforeOpening()
