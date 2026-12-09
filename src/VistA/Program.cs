@@ -160,7 +160,8 @@ namespace VistaStartup
                                         option == "GMRA PRINT-ACTIVE LISTING" ? "Active Listing of Patient Reactions" : null);
                                 default: return null;
                             }
-                        }, session.SearchFileAttributes, session.ReadFileAttributes, session.ReadKernelInformation))
+                        }, session.SearchFileAttributes, session.ReadFileAttributes, session.ReadKernelInformation,
+                        session.ReadMenuTemplate))
                     {
                         form.Shown += (sender, e) => menuReady.Set();
                         Application.Run(form);

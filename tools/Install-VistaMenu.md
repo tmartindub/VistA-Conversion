@@ -192,3 +192,19 @@ Replies use `KHELP|1|OK|frameId|title64|body64` followed by zero or more CRLF-se
 ### Roll back the native additions
 
 Remove the `ZVC FILE DICTIONARY` and `ZVC KERNEL READ` associations from `ZVC VISTA WORKSPACE`. Restore the prior RPC records and routines from the scoped TOU export, or remove records introduced by this installation after checking for dependents. Restore the corresponding desktop build from the verified project ZIP. Keep the retired terminal RPC inactive and its helper out of order.
+
+## Extend native help and add Menu Templates
+
+1. Keep the verified pre-change project ZIP, `H:\VistA Conversion\backups\VistA-Conversion-pre-workflow-batch-20261208-191633.zip`, with the scoped TOU export for this change. Import and compile the updated `ZVCKHELP.mac` and new `ZVCMTPL.mac` from `src/server`.
+2. Keep the existing `ZVC KERNEL READ` registration and workspace association. The updated routine serves the new information options through the same OPTION and FRAME inputs. Open each option with FRAME blank or 0 and use the related frame IDs returned with the same OPTION.
+3. Register `ZVC MENU TEMPLATE READ` in REMOTE PROCEDURE (#8994) with tag QUERY and routine ZVCMTPL. Set it to active, restricted, single value, and version 1. Leave word wrap and application proxy off. Add it to the existing `ZVC VISTA WORKSPACE` context. Keep the existing workspace and menu assignments.
+
+| RPC | Entry point | Literal inputs in order |
+| --- | --- | --- |
+| `ZVC MENU TEMPLATE READ` | `QUERY^ZVCMTPL` | OPTION (7, required), WIRE (428, optional) |
+
+The Broad and Limited TOU test roles can reach New Features in MailMan (`XM-NEW-FEATURES`), General MailMan Information (`XMHELPALL`), and Questions and Answers on MailMan (`XMHELPQUEST`). New Features for Managing MailMan (`XMMGR-HELP`) is reachable in the Broad role. The help views render the installed static frame text and related links. Where am I? (`XUSERWHERE`) accepts only FRAME 0 and shows the Broker session's environment on one page.
+
+**List all Menu Templates (`XQTSHO`)** opens directly and shows the signed-in user's template names with up to two saved-option labels per preview. **Show all options in a Menu Template (`XQTLIST`)** accepts `?` for guidance, `??` for the previews, `ALL` for the full listing, and an exact template name or a unique name prefix. An ambiguous prefix returns the matching names. Send WIRE as UTF-8 Base64 when supplying a value. Replies use `REPORT|1|status|text64` with bounded UTF-8 Base64 text on success. The server rechecks access to the selected Kernel option and reads only the authenticated user's own templates. The view treats saved paths and actions as inert metadata and renders only the permitted option labels or availability messages.
+
+Verify the help roots, a related link, and the Manager Help denial in the Limited role. With an existing approved template, compare the preview and full listing with Kernel, exercise `?` and ??, and confirm that Close or Escape returns focus to the menu prompt. An account with no templates should see an explicit empty result. For rollback, remove the Menu Templates RPC association and its new record and routine after checking for dependents. Restore the earlier ZVCKHELP routine and desktop build from the verified backups.

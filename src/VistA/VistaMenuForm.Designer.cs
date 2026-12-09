@@ -6,6 +6,7 @@ namespace VistaStartup
         private System.Windows.Forms.TableLayoutPanel bodyLayout;
         private VistaFileAttributesControl fileAttributes;
         private VistaKernelInformationControl kernelInformation;
+        private VistaInlineReportControl inlineReport;
         private System.Windows.Forms.FlowLayoutPanel menuRail;
         private System.Windows.Forms.Label menuRailLabel;
         private System.Windows.Forms.Button primaryButton;
@@ -57,6 +58,7 @@ namespace VistaStartup
             this.statusLabel = new System.Windows.Forms.Label();
             this.fileAttributes = new VistaFileAttributesControl();
             this.kernelInformation = new VistaKernelInformationControl();
+            this.inlineReport = new VistaInlineReportControl();
             this.bodyLayout.SuspendLayout();
             this.menuRail.SuspendLayout();
             this.workspaceLayout.SuspendLayout();
@@ -380,6 +382,12 @@ namespace VistaStartup
             this.kernelInformation.Visible = false;
             this.kernelInformation.CloseRequested += new System.EventHandler(this.NativeOption_CloseRequested);
 
+            this.inlineReport.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.inlineReport.Name = "inlineReport";
+            this.inlineReport.TabIndex = 3;
+            this.inlineReport.Visible = false;
+            this.inlineReport.CloseRequested += new System.EventHandler(this.NativeOption_CloseRequested);
+
             this.AcceptButton = this.enterButton;
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 17F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
@@ -388,6 +396,7 @@ namespace VistaStartup
             this.Controls.Add(this.bodyLayout);
             this.Controls.Add(this.fileAttributes);
             this.Controls.Add(this.kernelInformation);
+            this.Controls.Add(this.inlineReport);
             this.Font = new System.Drawing.Font("Segoe UI", 10F);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.Sizable;
             this.ForeColor = System.Drawing.Color.FromArgb(23, 44, 64);

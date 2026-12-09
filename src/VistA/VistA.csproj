@@ -30,6 +30,12 @@
     <Compile Include="VistaKernelInformationControl.Designer.cs">
       <DependentUpon>VistaKernelInformationControl.cs</DependentUpon>
     </Compile>
+    <Compile Include="VistaInlineReportControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="VistaInlineReportControl.Designer.cs">
+      <DependentUpon>VistaInlineReportControl.cs</DependentUpon>
+    </Compile>
     <Compile Include="VistaBrokerMenuSession.cs" />
     <Compile Include="VistaSignInForm.cs">
       <SubType>Form</SubType>

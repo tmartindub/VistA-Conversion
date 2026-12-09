@@ -17,6 +17,7 @@ namespace VistaStartup
         private readonly Func<string, string, Task<FileManFileSearch>> searchFiles;
         private readonly Func<string, string, Task<FileManFileDescription>> readFile;
         private readonly Func<string, string, Task<KernelInformationPage>> readKernelInformation;
+        private readonly Func<string, string, Task<string>> readMenuTemplate;
         private UserControl activeOption;
         private VistaMenuPage currentPage;
         private bool requestInProgress;
@@ -33,7 +34,8 @@ namespace VistaStartup
             Func<bool, Task<VistaMenuPage>> turnMatchPage,
             Func<string, Form> createWorkflow, Func<string, string, Task<FileManFileSearch>> searchFiles,
             Func<string, string, Task<FileManFileDescription>> readFile,
-            Func<string, string, Task<KernelInformationPage>> readKernelInformation) : this()
+            Func<string, string, Task<KernelInformationPage>> readKernelInformation,
+            Func<string, string, Task<string>> readMenuTemplate) : this()
         {
             this.openGroup = openGroup ?? throw new ArgumentNullException(nameof(openGroup));
             this.submit = submit ?? throw new ArgumentNullException(nameof(submit));
@@ -45,6 +47,7 @@ namespace VistaStartup
             this.searchFiles = searchFiles ?? throw new ArgumentNullException(nameof(searchFiles));
             this.readFile = readFile ?? throw new ArgumentNullException(nameof(readFile));
             this.readKernelInformation = readKernelInformation ?? throw new ArgumentNullException(nameof(readKernelInformation));
+            this.readMenuTemplate = readMenuTemplate ?? throw new ArgumentNullException(nameof(readMenuTemplate));
             DisplayPage(firstPage ?? throw new ArgumentNullException(nameof(firstPage)));
             SetNavigationEnabled(true);
         }
@@ -243,10 +246,20 @@ namespace VistaStartup
                     fileAttributes.BeginView(searchFiles, readFile);
                 }
                 else if (nextPage.WorkflowOption == "XUTIME" || nextPage.WorkflowOption == "XUUSERHELP"
-                    || nextPage.WorkflowOption == "XUVERSIONEW-HELP")
+                    || nextPage.WorkflowOption == "XUVERSIONEW-HELP" || nextPage.WorkflowOption == "XUSERWHERE"
+                    || nextPage.WorkflowOption == "XM-NEW-FEATURES" || nextPage.WorkflowOption == "XMHELPALL"
+                    || nextPage.WorkflowOption == "XMHELPQUEST" || nextPage.WorkflowOption == "XMMGR-HELP")
                 {
                     ShowNativeOption(kernelInformation);
                     kernelInformation.BeginView(nextPage.WorkflowOption, readKernelInformation);
+                }
+                else if (nextPage.WorkflowOption == "XQTSHO" || nextPage.WorkflowOption == "XQTLIST")
+                {
+                    string option = nextPage.WorkflowOption;
+                    bool listOptions = option == "XQTLIST";
+                    ShowNativeOption(inlineReport);
+                    inlineReport.BeginView(listOptions ? "Show all options in a Menu Template" : "List all Menu Templates",
+                        listOptions ? "Menu template" : "", value => readMenuTemplate(option, value));
                 }
                 else if (nextPage.WorkflowOption != null)
                 {
@@ -305,10 +318,15 @@ namespace VistaStartup
                 connectionEnded = fileAttributes.SessionEnded;
                 fileAttributes.ResetView();
             }
-            else
+            else if (activeOption == kernelInformation)
             {
                 connectionEnded = kernelInformation.SessionEnded;
                 kernelInformation.ResetView();
+            }
+            else
+            {
+                connectionEnded = inlineReport.SessionEnded;
+                inlineReport.ResetView();
             }
             activeOption.Hide();
             activeOption = null;

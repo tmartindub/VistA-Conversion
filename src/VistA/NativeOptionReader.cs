@@ -169,8 +169,8 @@ namespace VistaStartup
                 }
                 return new KernelInformationPage("", "", error, Array.Empty<KernelHelpLink>());
             }
-            bool time = option == "XUTIME";
-            if (time ? header[3] != "0" || lines.Length != 1
+            bool singlePage = option == "XUTIME" || option == "XUSERWHERE";
+            if (singlePage ? header[3] != "0" || lines.Length != 1
                 : !FrameNumber.IsMatch(header[3]) || (frame != "0" && header[3] != frame))
                 throw InvalidResponse();
             string title = Decode(header[4]);

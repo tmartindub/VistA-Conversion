@@ -843,7 +843,16 @@ internal static class KernelMenuTests
             "ITEM|26|S|SRV|Server process|LEGACY|TEST SERVER|\r\n" +
             "ITEM|27|O|PROT|Protocol|LEGACY|TEST PROTOCOL|\r\n" +
             "ITEM|28|A|HANDOFF|VistA Desktop Handoff|LEGACY|ZVC TERMINAL HANDOFF|\r\n" +
-            "ITEM|29|R|WRONGTYPE|Changed dictionary option type|LEGACY|DILIST|\r\n";
+            "ITEM|29|R|WRONGTYPE|Changed dictionary option type|LEGACY|DILIST|\r\n" +
+            "ITEM|30|A|WHERE|Where am I?|LEGACY|XUSERWHERE|\r\n" +
+            "ITEM|31|A|MAILNEW|New Features in MailMan|LEGACY|XM-NEW-FEATURES|\r\n" +
+            "ITEM|32|A|MAILINFO|General MailMan Information|LEGACY|XMHELPALL|\r\n" +
+            "ITEM|33|A|MAILQA|Questions and Answers on MailMan|LEGACY|XMHELPQUEST|\r\n" +
+            "ITEM|34|A|MAILMANAGER|New Features for Managing MailMan|LEGACY|XMMGR-HELP|\r\n" +
+            "ITEM|35|R|SHOWTPL|List all Menu Templates|LEGACY|XQTSHO|\r\n" +
+            "ITEM|36|R|LISTTPL|Show all options in a Menu Template|LEGACY|XQTLIST|\r\n" +
+            "ITEM|37|A|BADTPL|Changed template option type|LEGACY|XQTLIST|\r\n" +
+            "ITEM|38|A|MANUAL|Manual for MailMan Users|LEGACY|XMHELP-ON-LINE-USER_MANUAL|\r\n";
         const string submenu = "MENU|1|OK|Submenu|\r\n";
         var navigation = new VistaMenuNavigation((group, path, offset) =>
             group == VistaMenuGroup.Primary && path.Length == 0 ? menu :
@@ -860,7 +869,14 @@ internal static class KernelMenuTests
             new { Command = "TM", Name = "XUTIME", Label = "Time" },
             new { Command = "UH", Name = "XUUSERHELP", Label = "User Help" },
             new { Command = "KH", Name = "XUVERSIONEW-HELP", Label = "Kernel New Features Help" },
-            new { Command = "DDF", Name = "DILIST", Label = "List File Attributes" }
+            new { Command = "DDF", Name = "DILIST", Label = "List File Attributes" },
+            new { Command = "WHERE", Name = "XUSERWHERE", Label = "Where am I?" },
+            new { Command = "MAILNEW", Name = "XM-NEW-FEATURES", Label = "New Features in MailMan" },
+            new { Command = "MAILINFO", Name = "XMHELPALL", Label = "General MailMan Information" },
+            new { Command = "MAILQA", Name = "XMHELPQUEST", Label = "Questions and Answers on MailMan" },
+            new { Command = "MAILMANAGER", Name = "XMMGR-HELP", Label = "New Features for Managing MailMan" },
+            new { Command = "SHOWTPL", Name = "XQTSHO", Label = "List all Menu Templates" },
+            new { Command = "LISTTPL", Name = "XQTLIST", Label = "Show all options in a Menu Template" }
         })
         {
             var typed = navigation.Submit(workflow.Command);
@@ -881,7 +897,7 @@ internal static class KernelMenuTests
         foreach (string prompt in new[]
         {
             "TR", "SC", "ED", "INQ", "PRT", "RUN", "EXT", "PGM", "UCI", "ID", "LOCK", "RPC", "SRV", "PROT",
-            "HANDOFF", "WRONGTYPE"
+            "HANDOFF", "WRONGTYPE", "BADTPL", "MANUAL"
         })
         {
             var unsupported = navigation.Submit(prompt);

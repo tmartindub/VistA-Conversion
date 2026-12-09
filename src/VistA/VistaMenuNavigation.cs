@@ -228,6 +228,8 @@ namespace VistaStartup
                 }
                 if (choice.OptionName == "XMNEW" && readInbox != null)
                     return Page(InboxStatus(readInbox()), shownChoices, showsMatches);
+                if (choice.OptionType == 'R' && (choice.OptionName == "XQTSHO" || choice.OptionName == "XQTLIST"))
+                    return Page("", shownChoices, showsMatches, workflowOption: choice.OptionName);
                 if (choice.OptionType == 'A')
                 {
                     switch (choice.OptionName)
@@ -235,6 +237,11 @@ namespace VistaStartup
                         case "XUTIME":
                         case "XUUSERHELP":
                         case "XUVERSIONEW-HELP":
+                        case "XUSERWHERE":
+                        case "XM-NEW-FEATURES":
+                        case "XMHELPALL":
+                        case "XMHELPQUEST":
+                        case "XMMGR-HELP":
                         case "DILIST":
                             return Page("", shownChoices, showsMatches, workflowOption: choice.OptionName);
                     }

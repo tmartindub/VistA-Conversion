@@ -14,6 +14,7 @@ namespace VistaStartup
         private const string BrokerDll = "VistaBroker32.dll";
         private const string FileDictionaryProcedure = "ZVC FILE DICTIONARY";
         private const string KernelInformationProcedure = "ZVC KERNEL READ";
+        private const string MenuTemplateProcedure = "ZVC MENU TEMPLATE READ";
         private const string ContextName = "ZVC VISTA WORKSPACE";
         private const string ReadMenuProcedure = "ZVC MENU READ";
         private const string SearchMenuProcedure = "ZVC MENU JUMP";
@@ -127,6 +128,10 @@ namespace VistaStartup
         internal Task<KernelInformationPage> ReadKernelInformation(string option, string frame) =>
             Request(() => NativeOptionReader.ReadKernelInformation(CallProcedure(KernelInformationProcedure,
                 option, frame), option, frame));
+
+        internal Task<string> ReadMenuTemplate(string option, string input) =>
+            Request(() => MailManReader.ReadOptionReport(CallProcedure(MenuTemplateProcedure,
+                option, Convert.ToBase64String(Encoding.UTF8.GetBytes(input)))));
 
         internal Task<PatientSearchResult> SearchPatients(string query, string option) =>
             Request(() => PatientInquiry.ReadSearch(
