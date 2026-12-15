@@ -132,3 +132,12 @@ The original CPM error caused delayed Broker replies in the affected session. In
 The native CPM Designer now aligns the patient and plan number fields, aligns the plan record and Rx fields, and gives the seven procedure rows and column headers more room. The x86 build verified field coordinates, row heights, grid fit, and automatic sizing of the re-release prompt. The verified executable was installed on E: after backing up the previous executable to a ZIP on H:.
 
 To reproduce this revision on another TOU test installation, load and compile the scoped ZVCDCPM and ZVCDRLS routines, then build and deploy the x86 client using the [installation guide](../tools/Install-VistaMenu.md). Use the [Dental option coverage guide](Dental%20Option%20Coverage.md) and the E: option inventory for live verification status.
+
+## December 15 completed Dental retest
+
+Both tests passed in one authenticated RPC Broker session. A verified pre-change ZIP on H: contains the two synthetic records and coverage documentation.
+
+- **CPM Appointment Entry.** The first retry returned a FileMan save error and left no appointment plan. A rolled-back diagnostic showed that the FileMan add succeeded, but changed ObjectScript's $TEST value and allowed the following ELSE to attempt an existing-plan update. The corrected ZVCDCPM routine tests the add and update conditions explicitly. After compiling it in TOU, the native form saved the plan and displayed the prescription reminder. Independent FileMan readback confirmed one plan with today's generated date, Rx Needed set to Yes, one prophylaxis appointment, the selected active provider, and one plan-number index entry.
+- **Treatment Re-release.** FileMan restored the prior release fields for the same synthetic fixture under a record lock. The native form previewed and enabled that one record. Independent TOU readback confirmed that both release fields were clear, the physical release node and released index were absent, the pending and reporting indexes were intact, and the earlier treatment edit persisted.
+
+Load and compile the current ZVCDCPM and ZVCDRLS sources when reproducing the tests on another TOU installation. The existing x86 desktop build uses the corrected routines through the same Broker RPCs.
