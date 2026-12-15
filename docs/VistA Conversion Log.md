@@ -116,3 +116,19 @@ Verified pre-change project and scoped TOU ZIPs on H before creating fixture rec
 Independent file and index checks confirmed that the synthetic Dental Patient began with zero appointment plans. The Dental Treatment began with an extraoral X-ray count of 1. The released index was present and both pending indexes were absent. The normal test-patient registration created a local demographics change-log entry. The installed extract excludes test patients, and the fixture audit found no outbound message.
 
 The verified desktop is a native x86 C# WinForms application targeting .NET Framework 4.8. The deployed assembly contains the Dental form classes and Broker session class. Its Broker configuration connects to 127.0.0.1 port 9200 and opens the existing VistA workspace. The three active Dental RPCs connect that session to FileMan in the TOU namespace on InterSystems Caché 2017.2.2.
+
+## December 15 populated Dental checks
+
+The native CPM Appointment Entry and Treatment Re-release forms were exercised with one authenticated RPC Broker session against the synthetic TOU Dental fixtures. The session ended before a second CPM save. The Kernel log recorded sign-out and did not identify the cause. No additional Broker sign-in was used.
+
+| Workflow | Observed result | Remaining live check |
+| --- | --- | --- |
+| CPM Appointment Entry | Selected the synthetic patient, opened New plan, and entered a plan number, Rx flag, appointment count, and active provider. Save reached TOU and failed on an empty subscript in the new-plan branch. Independent FileMan checks confirmed no plan or orphan record. | The new-plan guard compiled in TOU. Save once in a signed-in desktop session and verify the filed plan, Rx flag, count, and provider. |
+| Optional treatment editor | Saved the extraoral X-ray count from 1 to 2. Independent FileMan readback confirmed the change and verified that release information and indexes were preserved immediately after Save. | The populated editor save is verified. |
+| Treatment Re-release | Confirmed Enable for the same synthetic record. FileMan cleared both release fields, removed the released index, and restored the pending indexes. The saved X-ray count and reporting indexes persisted. FileMan left a caret-only release node, which installed Dental routines still detect as released. | The compiled correction removes the empty release node within the locked FileMan transaction and rejects unexpected node content. Local-only cases checked absent, empty, caret-only, populated, and nested values. A fresh released fixture and confirmed Enable are needed to verify physical node removal in a live session. |
+
+The original CPM error caused delayed Broker replies in the affected session. Independent TOU reads were used to establish which writes persisted. The reply handling itself remains unresolved.
+
+The native CPM Designer now aligns the patient and plan number fields, aligns the plan record and Rx fields, and gives the seven procedure rows and column headers more room. The x86 build verified field coordinates, row heights, grid fit, and automatic sizing of the re-release prompt. The verified executable was installed on E: after backing up the previous executable to a ZIP on H:.
+
+To reproduce this revision on another TOU test installation, load and compile the scoped ZVCDCPM and ZVCDRLS routines, then build and deploy the x86 client using the [installation guide](../tools/Install-VistaMenu.md). Use the [Dental option coverage guide](Dental%20Option%20Coverage.md) and the E: option inventory for live verification status.

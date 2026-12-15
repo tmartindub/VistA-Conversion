@@ -42,6 +42,8 @@ namespace VistaStartup
             if (release)
             {
                 Text = "Enable Treatment Re-release";
+                lookupLabel.AutoSize = true;
+                selectionLabel.AutoSize = true;
                 lookupLabel.Text = "Dental station";
                 selectionLabel.Text = "Treatment #record or exact release date (YYYY-MM-DD)";
                 selection.AccessibleName = selectionLabel.Text;

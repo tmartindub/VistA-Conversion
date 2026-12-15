@@ -181,7 +181,7 @@ FILE(DFN,ID,TOKEN,VALUES,STATE,BODY)
  S PARENT=$D(^DENT(220,DFN)),ADD=ID=""
  I PARENT,'$$DENTAL(DFN) S STATE="ERROR",BODY="The Dental patient record is inconsistent." Q
  I 'PARENT,('$$FILEACCESS^ZVCDWORK(220,"LAYGO")!('$$FIELDOK^ZVCDWORK(220,.01,9))) S STATE="NO_ACCESS",BODY="FileMan does not allow adding a Dental patient record." Q
- S NODE=$G(^DENT(220,DFN,9,ID,0))
+ S NODE=$S(ADD:"",1:$G(^DENT(220,DFN,9,ID,0)))
  I 'ADD,NODE="" S STATE="NOT_FOUND",BODY="That appointment plan no longer exists." Q
  I 'ADD,TOKEN'=$$STAMP(DFN,ID,NODE) S STATE="CONFLICT",BODY="That appointment plan changed. Select it again before saving." Q
  I ADD!(VALUES(.01)'=$P(NODE,U)) D  Q:STATE="CONFLICT"
