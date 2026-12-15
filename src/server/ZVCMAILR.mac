@@ -10,7 +10,12 @@ READ(REPLY,OPTION,WIRE,AFTER) ; RPC ZVC MAIL REPORT
  I ENTRY="" S REPLY="REPORT|2|INVALID||" Q
  I '$$AUTHORIZED(OPTION,ENTRY) Q
  S REPLY="REPORT|2|INVALID||"
- I WIRE'="" Q
+ S QUERY=""
+ I WIRE'="",OPTION'="XMQACTIVE",OPTION'="XMQDISP",OPTION'="XMQUEUED" Q
+ I WIRE'="",'$$DECODE^ZVCPAT(WIRE,.QUERY) Q
+ S QUERY=$$UP^XLFSTR($$TRIM^XLFSTR(QUERY))
+ I QUERY'="",QUERY'="REFRESH",QUERY'="?" Q
+ I QUERY="?",AFTER'="" Q
  I AFTER'="",(AFTER'?1.15N!($E(AFTER)="0")) Q
  S CONT=+AFTER,(SUBJECT,NEXT,LAST)="",(ROWS,SCANNED)=0,STATE="OK"
  TRY {
@@ -20,8 +25,9 @@ READ(REPLY,OPTION,WIRE,AFTER) ; RPC ZVC MAIL REPORT
  } CATCH EX {
   S STATE="ERROR"
  }
+ I STATE="OK" S SUBJECT=$$ENCODE^ZVCPAT(SUBJECT) I (13+$L(NEXT)+$L(SUBJECT))>8192 S STATE="TOO_LARGE"
  S REPLY="REPORT|2|"_STATE_"||"
- I STATE="OK" S REPLY="REPORT|2|OK|"_NEXT_"|"_$$ENCODE^ZVCPAT(SUBJECT)
+ I STATE="OK" S REPLY="REPORT|2|OK|"_NEXT_"|"_SUBJECT
  Q
  ;
 LATER ; Derive the mailbox owner from DUZ. Never invoke the cleanup report.
@@ -55,34 +61,53 @@ COMPARE ; Use the installed released-domain table and exact MailMan lookup.
  I 'ROWS,STATE="OK" S SUBJECT="No more released domains."
  Q
  ;
-QUEUES(OPTION) ; Read counts and status without resequencing, printing, or queuing.
- N IEN,NODE,DOMAIN,COUNT,DATA,AGE,TASK,LINE
+QUEUES(OPTION) ; Preserve alphabetical domain order without altering transmission state.
+ N IEN,NODE,DOMAIN,COUNT,DATA,AGE,TASK,LINE,RANK,TOTAL,NOW
  I '$$DOMAIN() S STATE="NO_ACCESS" Q
- S SUBJECT=$S(OPTION="XMQUEUED":"Domain  |  Queued  |  Physical link",1:"Domain  |  Queued  |  Transmission status"),IEN=CONT
- F  S IEN=$O(^DIC(4.2,IEN)) Q:IEN'>0  D  Q:(NEXT'="")!(STATE'="OK")
- . S SCANNED=SCANNED+1 I SCANNED>4096 S STATE="TOO_LARGE" Q
- . S NODE=$G(^DIC(4.2,IEN,0)),DOMAIN=$P(NODE,U) Q:DOMAIN=""
- . S COUNT=$$BMSGCT^XMXUTIL(.5,IEN+1000)
- . I OPTION="XMQUEUED" D:COUNT>0 EMIT(IEN,$$TEXT(DOMAIN)_"  |  "_COUNT_"  |  "_$$TEXT($P(NODE,U,17))) Q
- . S DATA=$G(^XMBS(4.2999,IEN,3)),AGE=999999
- . I +DATA S AGE=$$HDIFF^XLFDT($H,$P(DATA,U),2)
- . I OPTION="XMQACTIVE" D  Q
- . . Q:(AGE>599)!($P(DATA,U,1,6)?.P)
- . . S LINE=$S(AGE>180:"Appears inactive for "_(AGE\60)_" minutes",'+$P(DATA,U,2):"Connecting or disconnecting",1:$$ACTIVITY(DATA,1))
- . . D EMIT(IEN,$$TEXT(DOMAIN)_"  |  "_COUNT_"  |  "_LINE)
- . S TASK=$$TASK(+$P(DATA,U,7))
- . I AGE>180 S DATA=""
- . Q:'COUNT&(TASK="")&(DATA="")
- . S LINE=$S(DATA'="":$$ACTIVITY(DATA,0),TASK'="":TASK,1:"No task scheduled. Flags: "_$$TEXT($P(NODE,U,2)))
- . D EMIT(IEN,$$TEXT(DOMAIN)_"  |  "_COUNT_"  |  "_LINE)
- I 'ROWS,STATE="OK" S SUBJECT=$S(OPTION="XMQUEUED":"No messages queued.",OPTION="XMQACTIVE":"No queues actively transmitting.",1:"No messages queued or in active transmission.")
+ I QUERY="?" S SUBJECT="Press Enter with a blank entry or enter REFRESH to fetch current MailMan queue status." Q
+ S SUBJECT=$S(OPTION="XMQACTIVE":"Active Transmission Queues",OPTION="XMQUEUED":"Transmission Queues with Messages",1:"Transmission Queue Status")
+ S NOW=$H,SUBJECT=SUBJECT_" | "_$$HTE^XLFDT(NOW,"2Z")_CRLF_$S(OPTION="XMQUEUED":"Domain | Queued | Physical link",1:"Domain | Queued | Transmission status")
+ S DOMAIN="",(RANK,TOTAL)=0
+ F  S DOMAIN=$O(^DIC(4.2,"B",DOMAIN)) Q:DOMAIN=""!(STATE'="OK")!((OPTION'="XMQUEUED")&(NEXT'=""))  D
+ . S IEN=0
+ . F  S IEN=$O(^DIC(4.2,"B",DOMAIN,IEN)) Q:IEN'>0!(STATE'="OK")!((OPTION'="XMQUEUED")&(NEXT'=""))  D
+ . . S SCANNED=SCANNED+1 I SCANNED>4096 S STATE="TOO_LARGE" Q
+ . . S NODE=$G(^DIC(4.2,IEN,0)) Q:$P(NODE,U)'=DOMAIN
+ . . S COUNT=$$BMSGCT^XMXUTIL(.5,IEN+1000),LINE=""
+ . . I OPTION="XMQUEUED",COUNT S LINE=$$TEXT($P(NODE,U,17))
+ . . I OPTION'="XMQUEUED" D
+ . . . S DATA=$G(^XMBS(4.2999,IEN,3)),AGE=999999
+ . . . I +DATA S AGE=$$HDIFF^XLFDT(NOW,$P(DATA,U),2)
+ . . . S TASK=$S(OPTION="XMQACTIVE":"",1:$$TASK(+$P(DATA,U,7)))
+ . . . S LINE=$$SNAPSHOT(OPTION,COUNT,DATA,AGE,TASK,$P(NODE,U,2))
+ . . Q:(LINE="")&(OPTION'="XMQUEUED")
+ . . Q:(OPTION="XMQUEUED")&('COUNT)
+ . . S RANK=RANK+1,TOTAL=TOTAL+COUNT
+ . . I RANK>CONT,NEXT="" D EMIT(RANK,$$TEXT(DOMAIN)_" | "_COUNT_" | "_LINE)
+ I 'ROWS,STATE="OK" S SUBJECT=SUBJECT_CRLF_$S(CONT:"No additional queues.",OPTION="XMQUEUED":"No messages queued.",OPTION="XMQACTIVE":"No queues actively transmitting.",1:"No messages queued or in active transmission.")
+ I OPTION="XMQUEUED",RANK,NEXT="",STATE="OK" S SUBJECT=SUBJECT_CRLF_CRLF_"Total domains: "_RANK_" | Total queued: "_TOTAL
  Q
  ;
-ACTIVITY(DATA,ACTIVE) ; Current transmission metadata, without opening messages.
- N LINE
- S LINE="Device/protocol: "_$$TEXT($P(DATA,U,6))_", message "_$P(DATA,U,2)_", line "_$P(DATA,U,3)_", errors "_$P(DATA,U,4)_", rate "_$P(DATA,U,5)
- I ACTIVE Q LINE_", task "_$P(DATA,U,7)
- Q LINE_", "_$P(DATA,U,8)_", updated "_$$HTE^XLFDT($P(DATA,U,1),"2Z")
+SNAPSHOT(OPTION,COUNT,DATA,AGE,TASK,FLAGS)
+ N DEVICE
+ S DEVICE=$$TEXT($P(DATA,U,6))
+ I OPTION="XMQACTIVE" D  Q DEVICE
+ . I AGE>599!($P(DATA,U,1,6)?.P) S DEVICE="" Q
+ . S DEVICE="Device/protocol: "_DEVICE_" | "
+ . I AGE>180 S DEVICE=DEVICE_"Appears inactive for "_(AGE\60)_" minutes" Q
+ . I '+$P(DATA,U,2) S DEVICE=DEVICE_"Connecting or disconnecting" Q
+ . S DEVICE=$$ACTIVITY(DATA,1)
+ I AGE'>180,+DATA Q $$ACTIVITY(DATA,0)
+ I TASK'="" Q TASK
+ I 'COUNT Q ""
+ Q "No task scheduled. Flags: "_$$TEXT(FLAGS)
+ ;
+ACTIVITY(DATA,ACTIVE) ; Current transmission metadata without opening messages.
+ N LINE,DIRECTION
+ S LINE="Device/protocol: "_$$TEXT($P(DATA,U,6))_" | Message: "_$P(DATA,U,2)_" | Line: "_$P(DATA,U,3)_" | Errors: "_$P(DATA,U,4)_" | Characters/sec: "_$P(DATA,U,5)
+ I ACTIVE Q LINE_" | Task: "_$P(DATA,U,7)
+ S DIRECTION=$S($P(DATA,U,8)="S":"Sending",$P(DATA,U,8)="R":"Receiving",1:"")
+ Q LINE_" | "_DIRECTION_" | Updated: "_$$HTE^XLFDT($P(DATA,U,1),"2Z")
  ;
 TASK(ID) ; Use only TaskMan status calls, never MailMan's repair helper.
  N ZTSK

@@ -16,6 +16,7 @@ namespace VistaStartup
         private const string KernelInformationProcedure = "ZVC KERNEL READ";
         private const string MenuTemplateProcedure = "ZVC MENU TEMPLATE READ";
         private const string EngineeringScheduleProcedure = "ZVC ENG PM READ";
+        private const string EngineeringProcedureReport = "ZVC EN PM PROCEDURES";
         private const string PatchInquiryProcedure = "ZVC PATCH INQUIRY";
         private const string DieteticsReportProcedure = "ZVC DIETETICS READ";
         private const string PharmacyCatalogProcedure = "ZVC PHARMACY CATALOG";
@@ -29,6 +30,7 @@ namespace VistaStartup
         private const string MailStatsProcedure = "ZVC MAIL STATS";
         private const string MailTranscriptsProcedure = "ZVC MAIL TRANSCRIPTS";
         private const string LibraryRecipientsProcedure = "ZVC LIBRARY RECIPIENTS";
+        private const string LibraryTitlesProcedure = "ZVC LIBRARY TITLES";
         private const string KernelCatalogProcedure = "ZVC KERNEL CATALOG";
         private const string EngineeringDisplayProcedure = "ZVC ENGINEERING DISPLAY";
         private const string EngineeringEquipmentProcedure = "ZVC ENGINEERING EQUIPMENT";
@@ -173,9 +175,17 @@ namespace VistaStartup
                 case "ENPM2":
                     return Request(() => MailManReader.ReadNativeReport(
                         CallProcedure(EngineeringScheduleProcedure, option, value)));
+                case "ENPM3":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(EngineeringProcedureReport, option, value, after)));
                 case "XTPM PATCH INQUIRY":
                     return Request(() => MailManReader.ReadNativeReport(
                         CallProcedure(PatchInquiryProcedure, value)));
+                case "FHREC5":
+                case "FHREC7":
+                case "FHREC9":
+                case "FHPRO4":
+                case "FHPRO6":
                 case "FHING6":
                 case "FHING7":
                 case "FHING8":
@@ -245,6 +255,12 @@ namespace VistaStartup
                 case "LBRY RECIPIENTS":
                     return Request(() => MailManReader.ReadNativeReport(
                         CallProcedure(LibraryRecipientsProcedure, value, after)));
+                case "LBRY TITLES ALPHABETICAL":
+                case "LBRY TITLES LOCATION":
+                case "LBRY GAPS LIST":
+                case "LBRY FOR-YOUR-INFORMATION":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(LibraryTitlesProcedure, option, value, after)));
                 case "XUDISPLAY":
                 case "XULIST":
                 case "XQOOSHOW":

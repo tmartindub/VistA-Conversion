@@ -154,7 +154,7 @@ CHECKSUM(PREFIX,AFTER)
  I $L(PREFIX)>12!(PREFIX'?.1"%"1U.11AN) S STATE="INVALID" Q
  I AFTER'="",($P($G(^DIC(9.8,+AFTER,0)),U,2)'="R") S STATE="INVALID" Q
  I '$$LINE("ROUTINE CHECKSUM COMPARISON") S STATE="TOO_LARGE" Q
- I '$$LINE("Routine | National baseline | Installed checksum | Comparison") S STATE="TOO_LARGE" Q
+ I '$$LINE("Routine | National baseline | Installed checksum | Comparison | Local patch | National patch | Local modification | Patches needed") S STATE="TOO_LARGE" Q
  S EXACT=0 I PREFIX'="ALL" S EXACT=+$O(^DIC(9.8,"B",PREFIX,0))
  I EXACT D  Q
  . I AFTER'="" S STATE="INVALID" Q
@@ -194,7 +194,7 @@ ALLCHECKSUM(AFTER)
  I '$$LINE("Routines not marked for tracking: "_UNTRACKED) S STATE="TOO_LARGE" Q
  I '$D(TRACKED) D  Q
  . I '$$LINE("No tracked routines are available for comparison.") S STATE="TOO_LARGE"
- I '$$LINE("Routine | National baseline | Installed checksum | Comparison") S STATE="TOO_LARGE" Q
+ I '$$LINE("Routine | National baseline | Installed checksum | Comparison | Local patch | National patch | Local modification | Patches needed") S STATE="TOO_LARGE" Q
  S (ID,LAST)=+AFTER
  F  S ID=$O(TRACKED(ID)) Q:ID'>0!(NEXT'="")!(STATE'="OK")  D
  . I ROWS=24 S NEXT=LAST Q
@@ -206,20 +206,63 @@ ALLCHECKSUM(AFTER)
  Q
  ;
 COMPARE(ID,RTN)
- N TRACK,NATIONAL,LOCAL,RESULT
- S TRACK=$$TRACK^XUGOT1(ID),NATIONAL=$$NSUM^XUGOT1(ID),LOCAL="",RESULT=""
+ N TRACK,NATIONAL,LOCAL,RESULT,HEADER,LOCALPATCH,NATIONALPATCH,LOCALNO,MODIFIED,NEEDED,VALID
+ S TRACK=$$TRACK^XUGOT1(ID),NATIONAL=$$NSUM^XUGOT1(ID),LOCAL="",RESULT="",MODIFIED="",NEEDED=""
+ S VALID=RTN?.1"%"1U.7AN
+ S NATIONALPATCH=$$NLPATCH^XUGOT1(ID)
+ I '$$PATCHNAME(NATIONALPATCH) S NATIONALPATCH=""
+ S HEADER="" I VALID S HEADER=$T(@("+2^"_RTN))
+ S LOCALNO=$$TRIM^XLFSTR($$LPATCH^XUGOT1($$LPLIST^XUGOT1(HEADER)))
+ I LOCALNO'?1.9N.4AN S LOCALNO=""
+ S LOCALPATCH=""
+ I LOCALNO'="" D
+ . N PACKAGE,VERSION
+ . S PACKAGE=$P($$RT^XUGOT(RTN),U,2),VERSION=$P(HEADER,";",3)
+ . I PACKAGE="",NATIONALPATCH'="" S PACKAGE=$P(NATIONALPATCH,"*")
+ . I $$PATCHNAME(PACKAGE_"*"_VERSION_"*"_LOCALNO) S LOCALPATCH=PACKAGE_"*"_VERSION_"*"_LOCALNO Q
+ . S LOCALPATCH=LOCALNO
  I 'TRACK S RESULT="Not tracked"
  I TRACK>2 S RESULT="Excluded by tracking status"
  I RESULT="",($L(RTN)>8) S RESULT="Routine name exceeds legacy length"
- I RESULT="",RTN'?.1"%"1U.7AN S RESULT="Routine name unavailable to checksum reader"
+ I RESULT="",('VALID) S RESULT="Routine name unavailable to checksum reader"
  I RESULT="",NATIONAL="",TRACK'=1 S RESULT="National baseline missing"
  I RESULT="" D
  . S LOCAL=$$LOCAL(RTN)
  . I LOCAL="" S RESULT="Installed routine source unavailable" Q
- . I LOCAL=NATIONAL S RESULT="Matches" Q
+ . I LOCAL=NATIONAL S RESULT="Matches",MODIFIED="No",NEEDED="None" Q
  . I TRACK=1 S RESULT="Local tracking baseline differs" Q
  . S RESULT="National checksum differs"
- Q RTN_" | "_NATIONAL_" | "_LOCAL_" | "_RESULT
+ . D DIAGNOSTIC(ID,LOCALNO,LOCALPATCH,NATIONALPATCH,LOCAL,HEADER,.MODIFIED,.NEEDED)
+ Q RTN_" | "_NATIONAL_" | "_LOCAL_" | "_RESULT_" | "_LOCALPATCH_" | "_NATIONALPATCH_" | "_MODIFIED_" | "_NEEDED
+ ;
+DIAGNOSTIC(ID,LOCALNO,LOCALPATCH,NATIONALPATCH,LOCAL,HEADER,MODIFIED,NEEDED)
+ ; Compare the installed routine's header and known patch history without executing source.
+ N SLOT,SEEN,COUNT,NODE,NAME,BASELINE,REMAIN,LATEST,LOCALVERSION
+ S (SLOT,SEEN,COUNT)=0,(BASELINE,REMAIN)="",LATEST=$P(NATIONALPATCH,"*",3)
+ I LOCALNO'="",LOCALNO=LATEST,NATIONALPATCH'="" S MODIFIED="Yes",NEEDED="None" Q
+ I LOCALNO'="",LOCALNO'?1.9N S MODIFIED="Yes",NEEDED="Unknown" Q
+ I NATIONALPATCH="" S MODIFIED="Unknown",NEEDED="No national patch history" Q
+ S LOCALVERSION=$P(LOCALPATCH,"*",2)
+ I LOCALNO="",LOCALVERSION="" S MODIFIED="Unknown",NEEDED=NATIONALPATCH Q
+ I (","_$$LPLIST^XUGOT1(HEADER)_",")[(","_LATEST_",") S MODIFIED="Unknown",NEEDED="Possible test patch" Q
+ F  S SLOT=$O(^DIC(9.8,ID,8,SLOT)) Q:SLOT'>0  D  Q:COUNT>1024
+ . S COUNT=COUNT+1,NODE=$G(^DIC(9.8,ID,8,SLOT,0)),NAME=$P(NODE,U)
+ . Q:'$$PATCHNAME(NAME)
+ . I SEEN,$P(NAME,"*",1,2)=$P(NATIONALPATCH,"*",1,2),$L(REMAIN)<180 S REMAIN=REMAIN_$S(REMAIN'="":", ",1:"")_NAME
+ . I LOCALNO'="",$P(NAME,"*",3)=LOCALNO,$P(NAME,"*",2)=LOCALVERSION S SEEN=1,BASELINE=$P(NODE,U,2)
+ I COUNT>1024 S MODIFIED="Unknown",NEEDED="Patch history exceeds report scope" Q
+ I 'SEEN S MODIFIED="Unknown",NEEDED=NATIONALPATCH Q
+ I BASELINE["/" S BASELINE=$P(BASELINE,"/",2)
+ I BASELINE?1.18N S BASELINE="B"_BASELINE
+ S MODIFIED=$S(BASELINE="":"Unknown",LOCAL=BASELINE:"No",1:"Yes")
+ S NEEDED=$S(REMAIN'="":REMAIN,1:NATIONALPATCH)
+ Q
+ ;
+PATCHNAME(VALUE)
+ N PKG,VERSION,NUMBER
+ I $L(VALUE,"*")'=3 Q 0
+ S PKG=$P(VALUE,"*"),VERSION=$P(VALUE,"*",2),NUMBER=$P(VALUE,"*",3)
+ Q (PKG?1U.7UN)&(VERSION?1.4N.1".".4N)&(NUMBER?1.9N.4AN)
  ;
 LOCAL(RTN)
  ; Read the same compiled routine text consumed by the installed checksum utility.

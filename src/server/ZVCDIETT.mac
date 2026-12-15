@@ -40,7 +40,8 @@ FILES()
 HELP
  S TEXT="Enter DATE|MEAL|SCOPE|SELECTION|CONSOLIDATE."
  S TEXT=TEXT_CRLF_"DATE is YYYY-MM-DD (today or later), MEAL is B, N, E or ALL."
- S TEXT=TEXT_CRLF_"SCOPE is ALL, COMM, LOCATION or PATIENT. For COMM or LOCATION, enter the FileMan #number or exact name. For PATIENT, enter the Dietetics #record number."
+ S TEXT=TEXT_CRLF_"SCOPE is ALL, COMM, LOCATION or PATIENT. For COMM or LOCATION, enter the FileMan #number or exact name."
+ S TEXT=TEXT_CRLF_"For PATIENT, enter the exact patient name, the Dietetics #record number, or STAFF:exact name for an existing New Person entry."
  S TEXT=TEXT_CRLF_"For all meals, consolidation defaults to Y for ALL, COMM and LOCATION. Add |N to skip it."
  S TEXT=TEXT_CRLF_"Example: TODAY|ALL|ALL||Y. Enter ?? for offices and locations."
  Q
@@ -92,11 +93,22 @@ RUN
  I 'LINES S TEXT=TEXT_CRLF_"No additional recipe rows."
  Q
 PICK(SELECT)
- N FILE,ERROR
+ N FILE,ERROR,PERSON,TYPE,TERM,KEY
  I SCOPE="PATIENT" D  Q
- . I SELECT'?1"#"1.9N S STATE="INVALID" Q
- . S TARGET=+$E(SELECT,2,99),LABEL="Selected patient"
- . I '$$PATIENT(TARGET) S STATE="NOT_FOUND"
+ . I SELECT="" S STATE="INVALID" Q
+ . S LABEL="Selected patient"
+ . I SELECT?1"#"1.9N S TARGET=+$E(SELECT,2,99)
+ . I SELECT'?1"#"1.9N D
+ . . Q:$E(SELECT)="#"
+ . . S TYPE=$S($E(SELECT,1,6)="STAFF:":"N",1:"P"),TERM=$S(TYPE="N":$E(SELECT,7,99),1:SELECT),FILE=$S(TYPE="P":2,1:200)
+ . . I TERM="" S STATE="INVALID" Q
+ . . I '$$VISIBLE^ZVCFDICT(FILE) S STATE="NO_ACCESS" Q
+ . . S PERSON=$$FIND1^DIC(FILE,"","X",TERM,"B","","ERROR")
+ . . Q:'PERSON
+ . . I TYPE="P",'$$AVAILABLE^ZVCPAT(PERSON) Q
+ . . S KEY=TYPE_PERSON,TARGET=+$O(^FHPT("B",KEY,0))
+ . . I TARGET,$O(^FHPT("B",KEY,TARGET)) S TARGET=0
+ . I STATE="OK",('TARGET!('$$PATIENT(TARGET))) S STATE="NOT_FOUND"
  S FILE=$S(SCOPE="COMM":119.73,1:119.6)
  I SELECT?1"#"1.9N S TARGET=+$E(SELECT,2,99)
  I SELECT'="",SELECT'?1"#"1.9N S TARGET=$$FIND1^DIC(FILE,"","X",SELECT,"B","","ERROR")

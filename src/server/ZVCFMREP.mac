@@ -24,12 +24,13 @@ REPORT(REPLY,OPTION,WIRE,AFTER)
  Q
 HELP
  I AFTER'="" S STATE="INVALID" Q
- I OPTION="DIINQUIRE" S TEXT="Enter file|record name, name prefix or #record number. Enter file|?? to browse. Add |field# to inspect a single scalar, multiple or word-processing field."
- I OPTION="DIPRINT" S TEXT="Enter file or file|field#,field#. Add |name prefix to narrow the report. To sort, add |sort field#|from|to. Prefix the sort field with - for descending order."
+ I OPTION="DIINQUIRE" S TEXT="Enter file|record name, name prefix or #record number. Enter file|?? to browse. Add |field# to inspect a single field, or use file|[stored selection] to view its saved record IDs."
+ I OPTION="DIPRINT" S TEXT="Enter file or file|field#,field#. Add |name prefix to narrow the report. To sort, add |sort field#|from|to. Prefix the sort field with - for descending order. A [print template] may replace field numbers and a [sort template] may replace the sort field when the stored template uses supported plain fields."
  I OPTION="DISEARCH" D
  . S TEXT="Enter file|field#|operator|value. Append |AND|field#|operator|value or |OR|field#|operator|value for up to four conditions. AND groups are evaluated before OR."
- . S TEXT=TEXT_CRLF_"Operators: EQ, NE, STARTS, CONTAINS, GT, GE, LT, LE, EMPTY and EXISTS. Leave the value blank for EMPTY or EXISTS."
+ . S TEXT=TEXT_CRLF_"Operators: EQ, NE, STARTS, CONTAINS, MATCHES, GT, GE, LT, LE, EMPTY and EXISTS. MATCHES accepts one bounded FileMan character class, such as 1.3N or .A. Leave the value blank for EMPTY or EXISTS."
  . S TEXT=TEXT_CRLF_"Example: 40.7|1|GE|300|AND|1|LT|400|AND|2|EMPTY|"
+ . S TEXT=TEXT_CRLF_"Use file|[saved search] to view completed stored results. Add |field#,field# to select the display fields."
  S TEXT=TEXT_CRLF_"Use a file number, exact file name or unique file-name prefix. Use List File Attributes for file and field numbers."
  S TEXT=TEXT_CRLF_"Date ranges and ordered comparisons accept YYYY-MM-DD or a FileMan date number."
  Q
@@ -47,8 +48,10 @@ SELECT
  S TEXT=$P($G(^DIC(FILE,0)),U)_" (#"_FILE_")"
  I OPTION="DIINQUIRE" D  Q
  . I $L(QUERY,"|")>3!($P(QUERY,"|",2)="") S STATE="INVALID" Q
+ . I $E($P(QUERY,"|",2))="[" D SAVED(0) Q
  . D INQUIRY($$TRIM^XLFSTR($P(QUERY,"|",2)),$$TRIM^XLFSTR($P(QUERY,"|",3)))
  I OPTION="DIPRINT" D PRINT Q
+ I $E($P(QUERY,"|",2))="[" D SAVED(1) Q
  D SEARCH
  Q
  ;
@@ -130,11 +133,14 @@ PRINT
  I $L(QUERY,"|")>6 S STATE="INVALID" Q
  S FIELDS=$P(QUERY,"|",2),FILTER=$$UP^XLFSTR($$TRIM^XLFSTR($P(QUERY,"|",3)))
  S FIELDS=$S(FIELDS="":".01",1:FIELDS)
- I '$$FIELDS(FIELDS,.KEYS) S STATE="INVALID" Q
+ I $E(FIELDS)="[" D PRINTFIELDS(FIELDS)
+ I $E(FIELDS)'="[",'$$FIELDS(FIELDS,.KEYS) S STATE="INVALID"
+ I STATE'="OK" Q
  S SORT=$$TRIM^XLFSTR($P(QUERY,"|",4)),START=$P(QUERY,"|",5),END=$P(QUERY,"|",6),DIR=1
  I SORT="" D  Q
  . I START'=""!(END'="") S STATE="INVALID" Q
  . D ROWS(FILTER)
+ I $E(SORT)="[" D SORTFIELDS(.SORT,.START,.END,.DIR) Q:STATE'="OK"
  I $E(SORT)="-" S DIR=-1,SORT=$E(SORT,2,*)
  I $$FIELD(FILE,SORT)="" S STATE="INVALID" Q
  I START'="",'$$VALUE(SORT,START,.START) S STATE="INVALID" Q
@@ -144,8 +150,81 @@ PRINT
  D SORTED(FILTER,SORT,START,END,DIR)
  Q
  ;
+PRINTFIELDS(SELECTED)
+ N ID,LINE,PART,FORMAT,FIELD,POSITION,ENTRY,FLAGS,INDEX,FLAG
+ S ID=$$TEMPLATE(.4,SELECTED,0)
+ Q:'ID
+ S INDEX=0,ENTRY=0
+ F  S ENTRY=$O(^DIPT(ID,"F",ENTRY)) Q:ENTRY'>0!(STATE'="OK")  D
+ . S LINE=$G(^DIPT(ID,"F",ENTRY))
+ . F POSITION=1:1:$L(LINE,"~") D  Q:STATE'="OK"
+ . . S PART=$P(LINE,"~",POSITION) Q:PART=""
+ . . S FIELD=$P(PART,";")
+ . . I $$FIELD(FILE,FIELD)=""!($G(^DD(FILE,FIELD,2))'="") S STATE="UNAVAILABLE" Q
+ . . F FLAGS=2:1:$L(PART,";") S FLAG=$P(PART,";",FLAGS) I FLAG'="N",((FLAG'?1U1.3N)!(",L,C,R,S,W,"'[(","_$E(FLAG)_","))) S STATE="UNAVAILABLE" Q
+ . . Q:STATE'="OK"
+ . . S INDEX=INDEX+1
+ . . I INDEX>8 S STATE="UNAVAILABLE" Q
+ . . S KEYS(INDEX)=FIELD
+ I 'INDEX,STATE="OK" S STATE="UNAVAILABLE"
+ Q
+ ;
+SORTFIELDS(SORT,START,END,DIR)
+ N ID,LEVEL,NODE,FLAGS
+ S ID=$$TEMPLATE(.401,SORT,0)
+ Q:'ID
+ S LEVEL=+$O(^DIBT(ID,2,0))
+ I 'LEVEL!($O(^DIBT(ID,2,LEVEL))>0)!$D(^DIBT(ID,"DIS"))!$D(^DIBT(ID,"BY0")) S STATE="UNAVAILABLE" Q
+ S NODE=$G(^DIBT(ID,2,LEVEL,0)),FLAGS=$P(NODE,U,4),SORT=$P(NODE,U,2)
+ I (+NODE'=FILE)!(FLAGS'=""&(FLAGS'="-"))!$D(^DIBT(ID,2,LEVEL,"COMPUTED"))!$D(^("FCOMPUTED"))!$D(^("TCOMPUTED")) S STATE="UNAVAILABLE" Q
+ I $G(^DD(FILE,SORT,2))'="" S STATE="UNAVAILABLE" Q
+ I FLAGS="-" S DIR=-1
+ I START="" S START=$P($G(^DIBT(ID,2,LEVEL,"F")),U)
+ I END="" S END=$P($G(^DIBT(ID,2,LEVEL,"T")),U)
+ I END="z" S END=""
+ I START="z" S START=""
+ Q
+ ;
+SAVED(SEARCH)
+ N ID,COUNT,ENTRY,LAST,SCANNED,COMPLETE
+ S ID=$$TEMPLATE(.401,$P(QUERY,"|",2),1)
+ Q:'ID
+ I $L(QUERY,"|")>3 S STATE="INVALID" Q
+ I SEARCH,'$D(^DIBT(ID,"DIS")) S STATE="UNAVAILABLE" Q
+ S COMPLETE=+$G(^DIBT(ID,"QR"))
+ I 'COMPLETE S STATE="UNAVAILABLE" Q
+ S FIELDS=$P(QUERY,"|",3)
+ I FIELDS="" S FIELDS=".01"
+ I '$$FIELDS(FIELDS,.KEYS) S STATE="INVALID" Q
+ S TEXT=TEXT_CRLF_"Stored "_$S(SEARCH:"search results",1:"entry selection")_" | "_$P($G(^DIBT(ID,0)),U)_" | Recorded "_$$FMTE^XLFDT(COMPLETE,5)
+ S ENTRY=+AFTER,(COUNT,LAST,SCANNED)=0
+ F  S ENTRY=$O(^DIBT(ID,1,ENTRY)) Q:ENTRY'>0!(NEXT'="")!(STATE'="OK")  D
+ . S SCANNED=SCANNED+1
+ . I SCANNED>5000 S STATE="TOO_LARGE" Q
+ . Q:'$D(@(ROOT_ENTRY_",0)"))
+ . D ROW(ENTRY,ENTRY)
+ I COUNT=0 S TEXT=TEXT_CRLF_"No available stored records were found on this page."
+ Q
+ ;
+TEMPLATE(FORM,SELECTED,OWNED)
+ N ROOT,NAME,IEN,NODE,ACCESS,OWNER,MATCH
+ S ROOT=$S(FORM=.4:"^DIPT",1:"^DIBT"),MATCH=0
+ I '$$VISIBLE^ZVCFDICT(FORM)!($G(^DIC(FORM,0,"GL"))'=(ROOT_"("))!$D(^DD(FORM,0,"SCR"))!$D(^DD(FORM,0,"DIC")) S STATE="NO_ACCESS" Q 0
+ I SELECTED'?1"["1.30E1"]" S STATE="INVALID" Q 0
+ S NAME=$$UP^XLFSTR($E(SELECTED,2,$L(SELECTED)-1)),IEN=0
+ F  S IEN=$O(@ROOT@("B",NAME,IEN)) Q:IEN'>0!(STATE'="OK")  D
+ . S NODE=$G(@ROOT@(IEN,0)),ACCESS=$P(NODE,U,3),OWNER=+$P(NODE,U,5)
+ . I $P(NODE,U)'=NAME!(+$P(NODE,U,4)'=FILE)!(+$P(NODE,U,8)) Q
+ . I OWNED,OWNER,OWNER'=DUZ Q
+ . I ACCESS'="",DUZ(0)'="@",OWNER'=DUZ,$TR(ACCESS,$G(DUZ(0)))=ACCESS Q
+ . I MATCH S STATE="INVALID" Q
+ . S MATCH=IEN
+ I STATE'="OK" Q 0
+ I 'MATCH S STATE="NOT_FOUND"
+ Q MATCH
+ ;
 SEARCH
- N I,POS,K,FIELD,MODE,VAL,LINK,SEEN,SIZE
+ N I,POS,K,FIELD,MODE,VAL,LINK,SEEN,SIZE,LOW,HIGH,CLASS
  S SIZE=$L(QUERY,"|")
  I SIZE<4!(SIZE>16)!(SIZE#4) S STATE="INVALID" Q
  S K=0
@@ -155,9 +234,10 @@ SEARCH
  . S MODE=$$UP^XLFSTR($$TRIM^XLFSTR($P(QUERY,"|",I+1))),VAL=$P(QUERY,"|",I+2)
  . I LINK'="AND",LINK'="OR" S STATE="INVALID" Q
  . I $$FIELD(FILE,FIELD)="" S STATE="INVALID" Q
- . I ",EQ,NE,STARTS,CONTAINS,GT,GE,LT,LE,EMPTY,EXISTS,"'[(","_MODE_",") S STATE="INVALID" Q
+ . I ",EQ,NE,STARTS,CONTAINS,MATCHES,GT,GE,LT,LE,EMPTY,EXISTS,"'[(","_MODE_",") S STATE="INVALID" Q
  . I (MODE="EMPTY"!(MODE="EXISTS")),VAL'="" S STATE="INVALID" Q
  . I ((MODE="STARTS")!(MODE="CONTAINS")),VAL="" S STATE="INVALID" Q
+ . I MODE="MATCHES",'$$CLASS(VAL,.LOW,.HIGH,.CLASS) S STATE="INVALID" Q
  . I (",GT,GE,LT,LE,"[(","_MODE_",")),'$$VALUE(FIELD,VAL,.VAL,1) S STATE="INVALID" Q
  . S CONDITIONS(POS)=FIELD_U_MODE_U_VAL_U_LINK
  . I '$D(SEEN(FIELD)) S K=K+1,KEYS(K)=FIELD,SEEN(FIELD)=""
@@ -224,6 +304,10 @@ MATCH(ID)
 COMPARE(A,B,M)
  I M="EMPTY" Q A=""
  I M="EXISTS" Q A'=""
+ I M="MATCHES" D  Q A
+ . N LOW,HIGH,CLASS
+ . I '$$CLASS(B,.LOW,.HIGH,.CLASS)!($L(A)<LOW)!($L(A)>HIGH) S A=0 Q
+ . S A=$S(CLASS="A":A?.A,CLASS="N":A?.N,CLASS="U":A?.U,CLASS="L":A?.L,CLASS="P":A?.P,1:1)
  I M="GT"!(M="GE")!(M="LT")!(M="LE") D  Q A
  . I A=""!((+A_"x")'=(A_"x")) S A=0 Q
  . S A=$S(M="GT":+A>+B,M="GE":+A'<+B,M="LT":+A<+B,1:+A'>+B)
@@ -232,6 +316,15 @@ COMPARE(A,B,M)
  I M="NE" Q A'=B
  I M="STARTS" Q $E(A,1,$L(B))=B
  Q A[B
+ ;
+CLASS(SPEC,LOW,HIGH,CLASS)
+ N LIMITS
+ S CLASS=$E(SPEC,$L(SPEC)),LIMITS=$E(SPEC,1,$L(SPEC)-1),(LOW,HIGH)=0
+ I CLASS=""!(",A,N,U,L,P,E,"'[(","_CLASS_",")) Q 0
+ I LIMITS?1.3N S (LOW,HIGH)=+LIMITS Q HIGH'>300
+ I LIMITS'?.3N1".".3N Q 0
+ S LOW=+$P(LIMITS,"."),HIGH=$S($P(LIMITS,".",2)="":300,1:+$P(LIMITS,".",2))
+ Q (LOW'>HIGH)&(HIGH'>300)
  ;
 VALUE(FIELD,INPUT,VALUE,MUSTNUM)
  N TYPE,%DT,X,Y
@@ -270,7 +363,9 @@ FIELD(FILE,FIELD,NOPOINTER,INCLUDE,CHILD,STORAGE)
  . I $G(^DD(CHILD,0,"UP"))'=FILE!($G(^DD(CHILD,0,"SCR"))'="")!($G(^DD(CHILD,0,"DIC"))'="") S NAME="" Q
  . I $P($G(^DD(CHILD,.01,0)),U,2)["W",$G(^DD(CHILD,.01,8))'="",DUZ(0)'="@",($L($TR(^DD(CHILD,.01,8),$G(DUZ(0))))=$L(^DD(CHILD,.01,8))) S NAME=""
  I (TYPE["C")!(TYPE["K")!(TYPE["V") Q ""
- I (TYPE'["F")&(TYPE'["N")&(TYPE'["D")&(TYPE'["S")&(TYPE'["P") Q ""
+ I (TYPE'["F")&(TYPE'["N")&(TYPE'["D")&(TYPE'["S")&(TYPE'["P") D  Q NAME
+ . I (FILE=52.6),(FIELD=.01),(TYPE="RX"),(NAME="PRINT NAME"),(LOC="0;1"),($G(^DIC(FILE,0,"GL"))="^PS(52.6,"),($G(^DD(FILE,FIELD,2))="") Q
+ . S NAME=""
  I $G(^DD(FILE,0,"UP")),$G(^DD(FILE,FIELD,2))'="" Q ""
  I TYPE["P" D
  . S TARGET=+$P(TYPE,"P",2)

@@ -30,7 +30,7 @@ namespace VistaStartup
         internal bool SessionEnded { get; private set; }
 
         internal void BeginView(string title, string prompt, Func<string, string, Task<NativeReportPage>> request,
-            bool showsMedicationGuide)
+            bool showsMedicationGuide, bool loadImmediately)
         {
             ResetView();
             this.request = request ?? throw new ArgumentNullException(nameof(request));
@@ -44,10 +44,9 @@ namespace VistaStartup
             if (hasPrompt)
                 queryTextBox.Focus();
             else
-            {
                 closeButton.Focus();
+            if (!hasPrompt || loadImmediately)
                 _ = LoadReportAsync(PageDirection.First);
-            }
         }
 
         internal void ResetView()

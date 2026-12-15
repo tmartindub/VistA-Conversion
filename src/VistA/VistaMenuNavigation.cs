@@ -291,8 +291,14 @@ namespace VistaStartup
                 case "XQTLIST": return "Show all options in a Menu Template";
                 case "ENPM1": return "Display Specific Device PM Schedule";
                 case "ENPM2": return "Display Equipment Category PM Schedule";
+                case "ENPM3": return "Print PM Procedure";
                 case "XTPM PATCH INQUIRY": return "Patch Inquiry";
                 case "FHING6": return "List Units";
+                case "FHREC5": return "List Recipe Categories";
+                case "FHREC7": return "List Serving Utensils";
+                case "FHREC9": return "List Equipment";
+                case "FHPRO4": return "List Production Diets";
+                case "FHPRO6": return "List Nutrition Locations";
                 case "FHING7": return "List Vendors";
                 case "FHING8": return "List Storage Locations";
                 case "FHING10": return "List Preparation Areas";
@@ -337,6 +343,10 @@ namespace VistaStartup
                 case "XMMGR-LARGE-MESSAGE-REPORT": return "Large Message Report";
                 case "XMLIST": return "List a transcript";
                 case "LBRY RECIPIENTS": return "List of Recipients";
+                case "LBRY TITLES ALPHABETICAL": return "All Serials Titles";
+                case "LBRY TITLES LOCATION": return "Local Titles by Location";
+                case "LBRY GAPS LIST": return "Local Gaps List";
+                case "LBRY FOR-YOUR-INFORMATION": return "For-your-information titles";
                 case "XUDISPLAY": return "Display Device Data";
                 case "XULIST": return "List Terminal Types";
                 case "XU-SPY-SHOW": return "Display the Kernel Audit Parameters";

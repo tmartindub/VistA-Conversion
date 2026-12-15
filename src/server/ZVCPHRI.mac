@@ -17,8 +17,11 @@ INQUIRE(REPLY,OPTION,WIRE,AFTER) ; RPC ZVC PHARMACY INQUIRY
  S REPLY="REPORT|2|INVALID||",QUERY="",POSITION=0
  I WIRE'="",'$$DECODE^ZVCPAT(WIRE,.QUERY) Q
  S QUERY=$$UP^XLFSTR($$TRIM^XLFSTR(QUERY))
- I ($L(QUERY)>67)!(QUERY?.E1C.E) Q
- I AFTER'="",'$$CURSOR(AFTER,.POSITION) Q
+ I ($L(QUERY)>$S(OPTION="PSJI DRUG FORM":165,1:67))!(QUERY?.E1C.E)!(QUERY["^") Q
+ I AFTER'="",OPTION="PSJI DRUG FORM",AFTER'?1"I"1.8N Q
+ I AFTER'="",OPTION="PSJI DRUG FORM",$E(AFTER,2)="0" Q
+ I AFTER'="",OPTION="PSJI DRUG FORM" S POSITION=+$E(AFTER,2,99)
+ I AFTER'="",OPTION'="PSJI DRUG FORM",'$$CURSOR(AFTER,.POSITION) Q
  I AFTER'="",(QUERY=""!(QUERY="?")) Q
  S STATE="OK",TEXT="",NEXT="",ORDER=0,COUNT=0,STOP=0
  TRY {
@@ -42,7 +45,7 @@ HELP
  I OPTION="PSNVIEW" S TEXT="Enter G|drug name to inquire by generic name or synonym, or C|VA drug class code. Use ?? in the name or class entry to browse." Q
  I OPTION="PSNLOOK" S TEXT="Enter a local drug generic name or synonym to see its National Drug File match. Enter ?? to list local drug names." Q
  I OPTION="PSNACT" S TEXT="Enter P|VA product name, C|CMOP ID, N|NDC, or U|UPN. Use ?? in the product entry to browse." Q
- S TEXT="Enter A for IV additives or S for IV solutions. Add |drug name to find a record. Use ROOMS to list active IV rooms. Select a room with A||room or A|drug name|room (also works for S). Enter the room name or its listed #number."
+ S TEXT="Enter A for IV additives or S for IV solutions. Add |drug name to find a record. Use ROOMS to list active IV rooms. Select a room with A||room or A|drug name|room (also works for S). Enter the room name or its listed #number."_CRLF_"For custom output, use A|name prefix|room|fields|sort field|start|end. Replace fields with ? for the field list. For descending sort, put - before the sort field."
  Q
  ;
 LOCAL
@@ -206,23 +209,41 @@ PROD(PRODUCT)
  Q
  ;
 IV
- N FILE,ROOT,ROOM,ITEM,KEY,ROOMNAME
+ N FILE,ROOT,ROOM,ITEM,KEY,ROOMNAME,FIELDS,KEYS,FIELD,SORT
  I MODE'="A",MODE'="S",MODE'="ROOMS" S STATE="INVALID" Q
- I $L(QUERY,"|")>3!((MODE="ROOMS")&(QUERY'="ROOMS")) S STATE="INVALID" Q
+ I $L(QUERY,"|")>7!((MODE="ROOMS")&(QUERY'="ROOMS")) S STATE="INVALID" Q
  I '$$EXTRA(59.5,"^PS(59.5,") S STATE="NO_ACCESS" Q
  I MODE="ROOMS" S TEXT="Active IV rooms",ROOM=$$IVROOM("",1) Q
  S FILE=$S(MODE="A":52.6,1:52.7),ROOT="^PS("_FILE_","
  I '$$EXTRA(FILE,ROOT) S STATE="NO_ACCESS" Q
  S TEXT=$S(MODE="A":"IV Additive Formulary",1:"IV Solution Formulary")
  S REQUEST=$$TRIM^XLFSTR($P(QUERY,"|",2)),ROOMNAME=$$TRIM^XLFSTR($P(QUERY,"|",3))
+ S FIELDS=$P(QUERY,"|",4),SORT=$P(QUERY,"|",5)
+ I FIELDS="?" D  Q
+ . I $L(QUERY,"|")>4 S STATE="INVALID" Q
+ . D ADD("Selectable FileMan fields")
+ . S FIELD=0 F  S FIELD=$O(^DD(FILE,FIELD)) Q:FIELD'>0!STOP  S KEY=$$FIELD^ZVCFMREP(FILE,FIELD) I KEY'="" D ADD(FIELD_"  "_KEY)
+ I $L(QUERY,"|")>3 D  Q:STATE'="OK"
+ . I FIELDS'="",'$$FIELDS^ZVCFMREP(FIELDS,.KEYS) S STATE="INVALID" Q
+ . I SORT'="",$$FIELD^ZVCFMREP(FILE,$S($E(SORT)="-":$E(SORT,2,99),1:SORT))="" S STATE="INVALID" Q
+ . I SORT="",($P(QUERY,"|",6)'=""!($P(QUERY,"|",7)'="")) S STATE="INVALID"
  S ROOM=$$IVROOM(ROOMNAME,0)
  Q:'ROOM
+ I $L(QUERY,"|")>3 D  Q
+ . D IVPRINT(QUERY,POSITION)
  I REQUEST'="",REQUEST'="??" D  Q
  . S ITEM=$$MATCH(FILE,REQUEST,"","",MODE_"|",$S(ROOMNAME'="":"|#"_ROOM,1:""))
  . I ITEM D IVDRUG(FILE,ITEM)
  S ITEM=0,KEY=""
  F  D STEP^ZVCPHR(ROOT,1,.KEY,.ITEM) Q:ITEM'>0!STOP  D IVDRUG(FILE,ITEM)
  I 'ORDER S TEXT=TEXT_CRLF_"No entries are stored in this IV drug file."
+ Q
+ ;
+IVPRINT(INPUT,POSITION)
+ N QUERY,AFTER,FIELDS,KEYS
+ S QUERY=FILE_"|"_$P(INPUT,"|",4)_"|"_$P(INPUT,"|",2)_"|"_$P(INPUT,"|",5,7),AFTER=$S(POSITION:POSITION,1:"")
+ D PRINT^ZVCFMREP
+ I NEXT'="" S NEXT="I"_NEXT
  Q
  ;
 IVROOM(WANTED,LISTONLY)
@@ -266,7 +287,7 @@ ROOM(IEN)
  ;
 
 IVDRUG(FILE,ITEM)
- N ROW,NODE,ID,INACTIVE
+ N ROW,NODE,ID,INACTIVE,INFO
  S NODE=$G(^PS(FILE,ITEM,0)) Q:NODE=""
  S INACTIVE=$P($G(^PS(FILE,ITEM,"I")),U)
  S ROW=CRLF_"Print name: "_$P(NODE,U)
@@ -275,8 +296,10 @@ IVDRUG(FILE,ITEM)
  I FILE=52.7 S ROW=ROW_CRLF_"Second print name: "_$P(NODE,U,4)_"    Volume: "_$P(NODE,U,3)_"    Average drug cost: "_$P(NODE,U,7)
  I INACTIVE'="" S ROW=ROW_CRLF_"Inactivation date: "_$$DATE^ZVCPHR(INACTIVE)
  D ADD(ROW)
+ S INFO=$G(^PS(FILE,ITEM,4,0))
+ I INFO'="" D ADD("Drug information | Last updated: "_$$DATE^ZVCPHR($P(INFO,U,5)))
  S ID=0
- F  S ID=$O(^PS(FILE,ITEM,4,ID)) Q:ID'>0!STOP  D ADD("  "_$G(^PS(FILE,ITEM,4,ID,0)))
+ F  S ID=$O(^PS(FILE,ITEM,4,ID)) Q:ID'>0!STOP  D ADD("  "_$$CLEAN^ZVCKCAT($G(^PS(FILE,ITEM,4,ID,0))))
  Q
  ;
 EXTRA(FILE,ROOT)
@@ -320,7 +343,7 @@ ADD(ROW)
  I (COUNT'<30)!($L($ZCONVERT(TEXT_CRLF_ROW,"O","UTF8"))>5700) D  Q
  . S STOP=1
  . I 'COUNT S STATE="TOO_LARGE" Q
- . S NEXT=$$ENCODE^ZVCPAT(OPTION_"|"_(ORDER-1)_"|"_QUERY)
+ . S NEXT=$S(OPTION="PSJI DRUG FORM":"I"_(ORDER-1),1:$$ENCODE^ZVCPAT(OPTION_"|"_(ORDER-1)_"|"_QUERY))
  . I $L(NEXT)>120 S STATE="TOO_LARGE"
  S TEXT=TEXT_CRLF_ROW,COUNT=COUNT+1
  Q

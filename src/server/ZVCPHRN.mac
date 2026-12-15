@@ -19,13 +19,14 @@ REPORT(REPLY,OPTION,WIRE,AFTER) ; RPC ZVC PHARMACY NATIONAL
  I OPTION="PSNCLPR",QUERY'="",QUERY'="?",QUERY'="P",QUERY'="S",QUERY'="B" Q
  I OPTION="PSNNFL",QUERY'="",QUERY'="?",QUERY'="C",QUERY'="N" Q
  I OPTION="PSNPFN",QUERY'="",QUERY'="?" Q
- I OPTION="PSN MED GUIDE",AFTER'="" Q
+ I OPTION="PSN MED GUIDE",AFTER'="",AFTER'?1"G"1.10N Q
+ I OPTION="PSN MED GUIDE",AFTER'="",$E(AFTER,2)="0" Q
  I AFTER'="",QUERY="?" Q
- I AFTER'="",'$$CURSOR^ZVCPHR(AFTER,OPTION,QUERY,0,.KEY,.POS) Q
+ I OPTION'="PSN MED GUIDE",AFTER'="",'$$CURSOR^ZVCPHR(AFTER,OPTION,QUERY,0,.KEY,.POS) Q
  S TEXT="",STATE="OK",NEXT="",COUNT=0
  TRY {
   I OPTION="PSNCLPR" D
-  . I QUERY=""!(QUERY="?") S TEXT="Sort by Primary (P), Secondary (S), or Both (B) Classes?" Q
+  . I QUERY=""!(QUERY="?") S TEXT="Sort by Primary (P), Secondary (S), or Both (B) Classes. The report uses the class assignments stored in the VA Product file." Q
   . D NATIONAL
   I OPTION="PSNNFL" D
   . I QUERY=""!(QUERY="?") S TEXT="Sort by VA Class (C) or National Formulary Name (N)?" Q
@@ -46,6 +47,7 @@ NATIONAL
  N ROWS,PRODUCT,ITEMS,SORTONE,SORTTWO,SORTTHREE,AT
  I OPTION="PSNCLPR" S TEXT="VA Product Names by Class ("_$S(QUERY="P":"Primary",QUERY="S":"Secondary",1:"Primary or Secondary")_")"_CRLF_"VA class code    VA product name"
  I OPTION="PSNNFL" S TEXT="VHA National Formulary (By "_$S(QUERY="C":"Class",1:"Name")_")"_CRLF_"R = A restriction exists for the product."_CRLF_$S(QUERY="C":"VA class    Restriction    National Formulary name",1:"National Formulary name    VA class    Restriction")
+ I OPTION="PSNCLPR",QUERY="B" S TEXT=TEXT_CRLF_"* Secondary class"
  S PRODUCT=0,ITEMS=0
  F  S PRODUCT=$O(^PSNDF(50.68,PRODUCT)) Q:'PRODUCT!(STATE'="OK")  D
  . S ITEMS=ITEMS+1
@@ -61,15 +63,15 @@ NATIONAL
  . . F  S SORTTHREE=$O(ROWS(SORTONE,SORTTWO,SORTTHREE)) Q:SORTTHREE=""!(NEXT'="")!(STATE'="OK")  D
  . . . S AT=AT+1 Q:AT'>POS
  . . . I '$$APPEND(ROWS(SORTONE,SORTTWO,SORTTHREE),AT-1) Q
- I 'COUNT S TEXT=TEXT_CRLF_"No entries found."
+ I 'COUNT S TEXT=TEXT_CRLF_$S(OPTION="PSNCLPR"&(QUERY="S"):"No products have a stored secondary VA class.",1:"No entries found.")
  Q
  ;
 PRODCLASS(PRODUCT,ROWS)
- N NAME,CLASS,EDGE,ENTRY
+ N NAME,CLASS,EDGE,ENTRY,PRIMARY
  S NAME=$P($G(^PSNDF(50.68,PRODUCT,0)),U)
  Q:NAME=""
  I QUERY'="S" D
- . S CLASS=$$CLASS(+$G(^PSNDF(50.68,PRODUCT,3)))
+ . S PRIMARY=+$P($G(^PSNDF(50.68,PRODUCT,3)),U),CLASS=$$CLASS(PRIMARY)
  . I CLASS'="" S ROWS(CLASS,NAME,1)=CLASS_"    "_NAME
  Q:QUERY="P"
  S EDGE=0
@@ -131,7 +133,9 @@ PERSON(Y)
  ;
 GUIDE
  N PRODUCT,LEAF,BASE,LINK
- I QUERY=""!(QUERY="?") S TEXT="Enter a VA Product name or prefix to select its FDA Medication Guide. Enter ?? to list product names." Q
+ I QUERY=""!(QUERY="?") D  Q
+ . I AFTER'="" S STATE="INVALID" Q
+ . S TEXT="Enter a VA Product name, a name prefix, or # followed by its FileMan record number. Enter ?? to list products."
  S PRODUCT=$$PRODUCT(QUERY)
  I 'PRODUCT Q
  S TEXT="VA Product: "_$P($G(^PSNDF(50.68,PRODUCT,0)),U)
@@ -146,19 +150,37 @@ GUIDE
  Q
  ;
 PRODUCT(QUERY)
- N IEN,ROWS,ERRORS,RESULTS,POSITION
- I QUERY'="??" S IEN=$$FIND1^DIC(50.68,"","X",QUERY,"B","","ERRORS")
+ N IEN,ROWS,ERRORS,RESULTS,POSITION,FROM,PART,PICK,NAME,LAST,MORE,START
+ I $D(^DD(50.68,0,"LOOK"))!$D(^DD(50.68,0,"ACT")) S STATE="NO_ACCESS" Q 0
+ I $E(QUERY)="#" D  Q +$G(IEN)
+ . I QUERY'?1"#"1.10N!($E(QUERY,2)="0")!(AFTER'="") S STATE="INVALID" Q
+ . S IEN=$$FIND1^DIC(50.68,"","X",$C(96)_+$E(QUERY,2,99),"B","","ERRORS")
+ . I $D(ERRORS("DIERR")) S STATE="ERROR" Q
+ . I 'IEN S STATE="NOT_FOUND"
+ I QUERY'="??",AFTER="" S IEN=$$FIND1^DIC(50.68,"","X",QUERY,"B","","ERRORS")
  I $D(ERRORS("DIERR")) S STATE="ERROR" Q 0
  I $G(IEN) Q IEN
- I $D(^DD(50.68,0,"LOOK"))!$D(^DD(50.68,0,"ACT")) S STATE="NO_ACCESS" Q 0
- I QUERY="??" D LIST^DIC(50.68,"","@;.01E","MQ",21,"","","B","","","ROWS","ERRORS")
- I QUERY'="??" D FIND^DIC(50.68,"","@;.01E","M",QUERY,21,"","","","ROWS","ERRORS")
+ S PART=$S(QUERY="??":"",1:$E(QUERY,1,30))
+ I AFTER'="" D  Q:STATE'="OK" 0
+ . S START=+$E(AFTER,2,99)
+ . S NAME=$E($P($G(^PSNDF(50.68,START,0)),U),1,30)
+ . I NAME="" S STATE="INVALID" Q
+ . I '$D(^PSNDF(50.68,"B",NAME,START)) S STATE="INVALID" Q
+ . I PART'="",$E(NAME,1,$L(PART))'=PART S STATE="INVALID" Q
+ . I $$FIND1^DIC(50.68,"","X",$C(96)_START,"B","","ERRORS")'=START S STATE="INVALID" Q
+ . S FROM(1)=NAME,FROM("IEN")=START
+ D LIST^DIC(50.68,"","@;.01E","MQ",21,.FROM,PART,"B","I QUERY=""??""!($E($$UP^XLFSTR($P($G(^PSNDF(50.68,+Y,0)),U)),1,$L(QUERY))=QUERY)","","ROWS","ERRORS")
  I $D(ERRORS("DIERR")) S STATE="ERROR" Q 0
- S RESULTS=+$G(ROWS("DILIST",0))
+ S POSITION=0,TEXT="Select a VA Product by name or #record number.",(RESULTS,LAST)=0,MORE=+$P($G(ROWS("DILIST",0)),U,3)
+ F  S POSITION=$O(ROWS("DILIST",2,POSITION)) Q:'POSITION  D
+ . S PICK=+$G(ROWS("DILIST",2,POSITION)),NAME=$G(ROWS("DILIST","ID",POSITION,.01))
+ . Q:'PICK!(NAME="")
+ . I QUERY'="??",$E($$UP^XLFSTR(NAME),1,$L(QUERY))'=QUERY Q
+ . I RESULTS'<20 S MORE=1 Q
+ . S TEXT=TEXT_CRLF_"#"_PICK_"  "_NAME,LAST=PICK,RESULTS=RESULTS+1
  I 'RESULTS S STATE="NOT_FOUND" Q 0
- I QUERY'="??",RESULTS=1 Q +$G(ROWS("DILIST",2,1))
- S TEXT=$S(RESULTS>20:"First 20 matches. Enter more of the product name.",1:"Enter a complete VA Product name below.")
- F POSITION=1:1:20 Q:POSITION>RESULTS  S TEXT=TEXT_CRLF_$G(ROWS("DILIST","ID",POSITION,.01))
+ I QUERY'="??",RESULTS=1,'MORE,AFTER="" Q LAST
+ I MORE S NEXT="G"_LAST
  Q 0
  ;
 APPEND(ROW,PREVIOUS)
