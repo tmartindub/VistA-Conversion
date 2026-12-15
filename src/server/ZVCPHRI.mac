@@ -42,7 +42,7 @@ HELP
  I OPTION="PSNVIEW" S TEXT="Enter G|drug name to inquire by generic name or synonym, or C|VA drug class code. Use ?? in the name or class entry to browse." Q
  I OPTION="PSNLOOK" S TEXT="Enter a local drug generic name or synonym to see its National Drug File match. Enter ?? to list local drug names." Q
  I OPTION="PSNACT" S TEXT="Enter P|VA product name, C|CMOP ID, N|NDC, or U|UPN. Use ?? in the product entry to browse." Q
- S TEXT="Enter A for IV additives or S for IV solutions. To find a record by print name, use A|name or S|name. The report displays the formulary in this window."
+ S TEXT="Enter A for IV additives or S for IV solutions. Add |drug name to find a record. Use ROOMS to list active IV rooms. Select a room with A||room or A|drug name|room (also works for S). Enter the room name or its listed #number."
  Q
  ;
 LOCAL
@@ -206,29 +206,65 @@ PROD(PRODUCT)
  Q
  ;
 IV
- N FILE,ROOT,ROOM,READY,ITEM,KEY
- I MODE'="A",MODE'="S" S STATE="INVALID" Q
+ N FILE,ROOT,ROOM,ITEM,KEY,ROOMNAME
+ I MODE'="A",MODE'="S",MODE'="ROOMS" S STATE="INVALID" Q
+ I $L(QUERY,"|")>3!((MODE="ROOMS")&(QUERY'="ROOMS")) S STATE="INVALID" Q
+ I '$$EXTRA(59.5,"^PS(59.5,") S STATE="NO_ACCESS" Q
+ I MODE="ROOMS" S TEXT="Active IV rooms",ROOM=$$IVROOM("",1) Q
  S FILE=$S(MODE="A":52.6,1:52.7),ROOT="^PS("_FILE_","
- I '$$EXTRA(FILE,ROOT)!('$$EXTRA(59.5,"^PS(59.5,")) S STATE="NO_ACCESS" Q
- S ROOM=0,READY=0
- F  S ROOM=$O(^PS(59.5,ROOM)) Q:ROOM'>0!READY  S READY=$$ROOM(ROOM)
+ I '$$EXTRA(FILE,ROOT) S STATE="NO_ACCESS" Q
  S TEXT=$S(MODE="A":"IV Additive Formulary",1:"IV Solution Formulary")
- I 'READY S TEXT=TEXT_CRLF_"No active IV room with complete parameters is configured." Q
+ S REQUEST=$$TRIM^XLFSTR($P(QUERY,"|",2)),ROOMNAME=$$TRIM^XLFSTR($P(QUERY,"|",3))
+ S ROOM=$$IVROOM(ROOMNAME,0)
+ Q:'ROOM
  I REQUEST'="",REQUEST'="??" D  Q
- . S ITEM=$$MATCH(FILE,REQUEST,"","",""_MODE_"|")
+ . S ITEM=$$MATCH(FILE,REQUEST,"","",MODE_"|",$S(ROOMNAME'="":"|#"_ROOM,1:""))
  . I ITEM D IVDRUG(FILE,ITEM)
  S ITEM=0,KEY=""
  F  D STEP^ZVCPHR(ROOT,1,.KEY,.ITEM) Q:ITEM'>0!STOP  D IVDRUG(FILE,ITEM)
+ I 'ORDER S TEXT=TEXT_CRLF_"No entries are stored in this IV drug file."
  Q
  ;
-ROOM(ROOM)
- N TYPE,READY
- I '$D(^PS(59.5,ROOM,1)) Q 0
- I +$G(^PS(59.5,ROOM,"I")),+$G(^PS(59.5,ROOM,"I"))'>DT Q 0
- S READY=1
- F TYPE="A","P","H","S","C" I '$D(^PS(59.5,ROOM,2,"AC",TYPE)) S READY=0 Q
- Q READY
+IVROOM(WANTED,LISTONLY)
+ N IEN,STAMP,INACTIVE,NAME,KEY,ROOMS,MATCHES,MATCH,EXACTS,EXACT,ISSUES,NUMBER
+ S STAMP=$$NOW^XLFDT(),IEN=0,(MATCHES,MATCH,EXACTS,EXACT,NUMBER)=0
+ I $E(WANTED)="#" D  Q:STATE'="OK" 0
+ . I $E(WANTED,2,99)'?1.10N!($E(WANTED,2)="0") S STATE="INVALID" Q
+ . S NUMBER=+$E(WANTED,2,99)
+ F  S IEN=$O(^PS(59.5,IEN)) Q:IEN'>0  D
+ . S NAME=$P($G(^PS(59.5,IEN,0)),U),INACTIVE=+$G(^PS(59.5,IEN,"I"))
+ . Q:NAME=""!((INACTIVE>0)&(INACTIVE'>STAMP))
+ . S KEY=$$UP^XLFSTR(NAME),ROOMS(KEY,IEN)=NAME
+ . Q:(NUMBER>0)&(IEN'=NUMBER)
+ . Q:'NUMBER&(WANTED'="")&($E(KEY,1,$L(WANTED))'=WANTED)
+ . S MATCHES=MATCHES+1,MATCH=IEN
+ . I NUMBER!(KEY=WANTED) S EXACTS=EXACTS+1,EXACT=IEN
+ I '$D(ROOMS) S TEXT=TEXT_CRLF_"No active IV room is configured." Q 0
+ I 'MATCHES,WANTED'="" S STATE="NOT_FOUND" Q 0
+ I LISTONLY!((MATCHES>1)&(EXACTS'=1)) D  Q 0
+ . I 'LISTONLY S TEXT=TEXT_CRLF_"Select an active IV room by name or #number."
+ . S KEY=""
+ . F  S KEY=$O(ROOMS(KEY)) Q:KEY=""!STOP  D
+ . . I WANTED'="",$E(KEY,1,$L(WANTED))'=WANTED Q
+ . . S IEN=0
+ . . F  S IEN=$O(ROOMS(KEY,IEN)) Q:IEN'>0!STOP  D
+ . . . S ISSUES=$$ROOM(IEN)
+ . . . D ADD("#"_IEN_" "_ROOMS(KEY,IEN)_" | "_$S(ISSUES="":"Ready",1:"Setup incomplete. Missing "_ISSUES_"."))
+ . I POSITION>ORDER S STATE="INVALID"
+ S IEN=$S(EXACTS=1:EXACT,1:MATCH),ISSUES=$$ROOM(IEN)
+ S TEXT=TEXT_CRLF_"IV room: "_$P($G(^PS(59.5,IEN,0)),U)
+ I ISSUES'="" S TEXT=TEXT_CRLF_"The selected IV room is missing "_ISSUES_"." Q 0
+ Q IEN
  ;
+ROOM(IEN)
+ N TYPE,ISSUES,LABEL
+ S ISSUES=$S($D(^PS(59.5,IEN,1)):"",1:"room parameters")
+ F TYPE="A","P","H","S","C" I '$D(^PS(59.5,IEN,2,"AC",TYPE)) D
+ . S LABEL=$$EXTERNAL^DILFD(59.51,.02,"",TYPE)
+ . S ISSUES=ISSUES_$S(ISSUES="":"",1:", ")_"manufacturing time for "_$S(LABEL'="":LABEL,1:TYPE)
+ Q ISSUES
+ ;
+
 IVDRUG(FILE,ITEM)
  N ROW,NODE,ID,INACTIVE
  S NODE=$G(^PS(FILE,ITEM,0)) Q:NODE=""
@@ -247,7 +283,7 @@ EXTRA(FILE,ROOT)
  I $G(^DIC(FILE,0,"GL"))'=ROOT!$D(^DD(FILE,0,"SCR")) Q 0
  Q $$VISIBLE^ZVCFDICT(FILE)
  ;
-MATCH(FILE,VALUE,INDEX,SCREEN,PREFIX)
+MATCH(FILE,VALUE,INDEX,SCREEN,PREFIX,SUFFIX)
  N ITEM,ROWS,ERRORS,MATCHES,INDEXPOS,NAME,IEN,DISPLAY
  I VALUE="" S STATE="INVALID" Q 0
  I $D(^DD(FILE,0,"LOOK"))!$D(^DD(FILE,0,"ACT")) S STATE="NO_ACCESS" Q 0
@@ -264,7 +300,7 @@ MATCH(FILE,VALUE,INDEX,SCREEN,PREFIX)
  F INDEXPOS=1:1:20 Q:INDEXPOS>MATCHES  D
  . S IEN=+$G(ROWS("DILIST",2,INDEXPOS)),NAME=$G(ROWS("DILIST","ID",INDEXPOS,.01))
  . S DISPLAY=$S(FILE=50.67:$P($G(^PSNDF(FILE,IEN,0)),U,$S(MODE="N":2,1:3)),FILE=50.68&(MODE="C"):$P($G(^PSNDF(FILE,IEN,1)),U,2),1:NAME)
- . I DISPLAY'="" D ADD(PREFIX_DISPLAY_$S(DISPLAY'=NAME:"    "_NAME,1:""))
+ . I DISPLAY'="" D ADD(PREFIX_DISPLAY_$G(SUFFIX)_$S(DISPLAY'=NAME:"    "_NAME,1:""))
  Q 0
  ;
 CURSOR(AFTER,POSITION)

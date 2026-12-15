@@ -7,7 +7,8 @@ REPORT(REPLY,OPTION,WIRE,AFTER)
  S OPTION=$G(OPTION),WIRE=$G(WIRE),AFTER=$G(AFTER),QUERY=""
  S ENTRY=$S(OPTION="DG ABSENCE OUTPUT":"DGPASS",OPTION="DG ASIH LIST":"DGOASIH",OPTION="DG DISPOSITION SUMMARY":"DGDISS",OPTION="DG INPATIENT HISTORICAL":"DGIN",OPTION="DG INPATIENT LIST":"DGOIL",1:"")
  I ENTRY="" Q
- I '$$AUTHORIZED^ZVCDIET(OPTION,ENTRY)!('$$VISIBLE^ZVCFDICT(2)) S REPLY="REPORT|2|NO_ACCESS||" Q
+ I '$$AUTHORIZED^ZVCDIET(OPTION,ENTRY) S REPLY="REPORT|2|NO_ACCESS||" Q
+ I '$$VISIBLE^ZVCFDICT(2) S REPLY="REPORT|2|NO_ACCESS||" Q
  I ENTRY="DGDISS",('$$VISIBLE^ZVCFDICT(37)!('$$VISIBLE^ZVCFDICT(40.8))) S REPLY="REPORT|2|NO_ACCESS||" Q
  I ENTRY'="DGDISS",('$$VISIBLE^ZVCFDICT(405)!('$$VISIBLE^ZVCFDICT(42))) S REPLY="REPORT|2|NO_ACCESS||" Q
  I AFTER'="",((AFTER'?1.8N)!($E(AFTER)="0")) Q
@@ -27,7 +28,7 @@ REPORT(REPLY,OPTION,WIRE,AFTER)
  Q
 HELP
  I AFTER'="" S STATE="INVALID" Q
- S TEXT=$S(ENTRY="DGDISS":"Enter start date|end date (YYYY-MM-DD), or YYYY-MM for a whole month.",ENTRY="DGOIL":"Enter WARD or NAME, optionally |start with|go to|division. Defaults are WARD, FIRST, LAST, ALL.",ENTRY="DGIN":"Enter stay date (YYYY-MM-DD), optionally |ward name. Blank ward lists all wards.",1:"Enter date of "_$S(ENTRY="DGPASS":"absence",1:"ASIH")_" (YYYY-MM-DD). Blank uses today.")
+ S TEXT=$S(ENTRY="DGDISS":"Enter start date|end date (YYYY-MM-DD), or YYYY-MM for a whole month.",ENTRY="DGOIL":"Enter WARD or NAME, optionally |start with|go to|division. Add |BREAKOUT for ward stay details. Defaults are WARD, FIRST, LAST, ALL.",ENTRY="DGIN":"Enter stay date (YYYY-MM-DD), optionally |ward name. Blank ward lists all wards.",1:"Enter date of "_$S(ENTRY="DGPASS":"absence",1:"ASIH")_" (YYYY-MM-DD). Blank uses today.")
  Q
 SELECT
  N ROWS,COUNT,RANK,ID,LINE,NAME,DIV,FROM,END,WD,SEEN
@@ -74,10 +75,10 @@ TALLY(A,B,C)
  Q " | 10-10 visits: "_A_" | Unscheduled visits: "_B_" | Applications without exam: "_C_" | Total: "_(A+B+C)
  ;
 CURRENT
- N DFN,WD,ID,NAME,NODE,ORDER,I,J,KEY,START,END,DIV,INDEX,QN,DATE
- S MODE=$P(QUERY,"|"),START=$P(QUERY,"|",2),END=$P(QUERY,"|",3),DIV=$P(QUERY,"|",4)
+ N DFN,WD,ID,NAME,NODE,ORDER,I,J,START,END,DIV,BREAKOUT,QN,DATE
+ S MODE=$P(QUERY,"|"),START=$P(QUERY,"|",2),END=$P(QUERY,"|",3),DIV=$P(QUERY,"|",4),BREAKOUT=$P(QUERY,"|",5)
  S:MODE="" MODE="WARD" S:START="FIRST" START="" S:END=""!(END="LAST") END=$C(255)
- I $L(QUERY,"|")>4!(MODE'="WARD"&(MODE'="NAME"))!(START]END) S STATE="INVALID" Q
+ I $L(QUERY,"|")>5!(MODE'="WARD"&(MODE'="NAME"))!(START]END)!(BREAKOUT'=""&(BREAKOUT'="BREAKOUT")) S STATE="INVALID" Q
  I DIV'="",DIV'="ALL",'$$VISIBLE^ZVCFDICT(40.8) S STATE="NO_ACCESS" Q
  I DIV'="",DIV'="ALL",'$D(^DG(40.8,"B",DIV)) S STATE="NOT_FOUND" Q
  S TEXT="Inpatient List | By "_$S(MODE="WARD":"ward",1:"patient name"),WD="",QN=0,DATE=$$NOW^XLFDT()
@@ -91,13 +92,36 @@ CURRENT
  . . S ID=+$G(^DPT("CN",WD,DFN)),NODE=$G(^DGPM(ID,0)) Q:+$P(NODE,U,3)'=DFN
  . . S NAME=$P(^DPT(DFN,0),U)
  . . I MODE="NAME",(START]NAME!(NAME]END)) Q
- . . S ORDER($S(MODE="WARD":WD,1:NAME),$S(MODE="WARD":NAME,1:WD),DFN)=WD_U_NODE
+ . . S ORDER($S(MODE="WARD":WD,1:NAME),$S(MODE="WARD":NAME,1:WD),DFN)=WD_U_ID
  S I="" F  S I=$O(ORDER(I)) Q:I=""!(NEXT'="")!(STATE'="OK")  D
  . S J="" F  S J=$O(ORDER(I,J)) Q:J=""!(NEXT'="")  D
  . . S DFN=0 F  S DFN=$O(ORDER(I,J,DFN)) Q:DFN'>0!(NEXT'="")  D
  . . . S NODE=ORDER(I,J,DFN),WD=$P(NODE,U),NAME=$S(MODE="WARD":J,1:I)
- . . . D ADD(NAME_" | Ward: "_WD_" | Movement: "_$$FMTE^XLFDT(+$P(NODE,U,2),5)_" | Room-bed: "_$P($G(^DPT(DFN,.101)),U))
+ . . . D STAY(NAME,WD,DFN,+$P(NODE,U,2),BREAKOUT)
  I 'COUNT S TEXT=TEXT_CRLF_"No available inpatient records were found on this page."
+ Q
+STAY(NAME,WARD,PATIENT,MOVE,BREAKOUT)
+ N A,A1,ADM,B,D,DFN,DGASIH,DGDONE,DGE,DGET,DGMAX,DGOF,DGOFF,DGOUT,DGPMIFN,DGPMIFN1,DGS,DGT,DGWRD,DIS,I,JJ,LOA,LOAS,LOP,LOUA,T,X,X1,X2,X3,Z,VA,VAERR
+ N NODE,ADMISSION,TOTAL,SUMMARY,SHORT,INDEX,PART,ERR
+ S DFN=PATIENT,NODE=$G(^DGPM(MOVE,0)),ADMISSION=$S(+$P(NODE,U,2)=1:MOVE,1:+$P(NODE,U,14))
+ D PID^VADPT6
+ S SHORT=$G(VA("BID")) S:SHORT'?4N SHORT=""
+ S SUMMARY=NAME_$S(SHORT'="":" | Patient ID: "_SHORT,1:"")_" | Ward: "_WARD_" | Movement: "_$$FMTE^XLFDT(+NODE,5)_" | Room-bed: "_$P($G(^DPT(PATIENT,.101)),U)
+ S NODE=$G(^DGPM(ADMISSION,0))
+ I +$P(NODE,U,3)'=PATIENT!(+$P(NODE,U,2)'=1) D ADD(SUMMARY) Q
+ S DGPMIFN=ADMISSION
+ TRY {
+  D EN^DGOIL2
+ } CATCH ERR {
+  K X,X3
+ }
+ S TOTAL=$G(X3)
+ I TOTAL'="" S SUMMARY=SUMMARY_CRLF_"Net stay: "_$P(TOTAL,U)_" days | Authorized absence: "_$P(TOTAL,U,2)_" | Pass: "_$P(TOTAL,U,3)_" | Unauthorized absence: "_$P(TOTAL,U,4)_" | ASIH: "_$P(TOTAL,U,5)
+ D ADD(SUMMARY)
+ I BREAKOUT'="BREAKOUT" Q
+ S INDEX=0 F  S INDEX=$O(X(INDEX)) Q:INDEX'>0!(NEXT'="")  D
+ . S PART=X(INDEX)
+ . D ADD(NAME_" | Transfer ward: "_$P(PART,U,8)_" | Date: "_$$FMTE^XLFDT(+$P(PART,U,7),5)_" | Net stay: "_$P(PART,U)_" | AA/Pass/UA/ASIH: "_$P(PART,U,2)_"/"_$P(PART,U,3)_"/"_$P(PART,U,4)_"/"_$P(PART,U,5))
  Q
 HIST
  N DFN,NODE,VAIP,WARDNAME,NAME,QN
@@ -113,10 +137,11 @@ HIST
  I 'COUNT S TEXT=TEXT_CRLF_"No available historical inpatient records were found on this page."
  Q
 ABSENCE
- N SINCE,DATE,DFN,MOVE,NODE,KIND,ALLOWED,ADMISSION,WARD,NAME,VAIP,QN,REVERSE,RETURNED,EVENT,ADMIT
+ N SINCE,DATE,DFN,MOVE,NODE,KIND,ALLOWED,ADMISSION,WARD,NAME,VAIP,QN,REVERSE,RETURNED,EVENT,ADMIT,VA,VAERR,LOC,DIV,DIVREAD,INSTREAD,SHORT,NOW,EVTYPE
  S ALLOWED=$S(ENTRY="DGPASS":"^25^26^43^44^45^13^1^2^3^",1:"^13^43^44^45^")
  S TEXT=$S(ENTRY="DGPASS":"Absence List",1:"ASIH Listing")_" | "_$$FMTE^XLFDT(START,5)
- S SINCE=$$FMADD^XLFDT(START,-32),DATE=SINCE,QN=0
+ S SINCE=$$FMADD^XLFDT(START,-32),DATE=SINCE,QN=0,NOW=$$NOW^XLFDT()
+ S DIVREAD=$$VISIBLE^ZVCFDICT(40.8),INSTREAD=$$VISIBLE^ZVCFDICT(4)
  F  S DATE=$O(^DGPM("AMV2",DATE)) Q:DATE'>0!(DATE>STOP)!(NEXT'="")!(STATE'="OK")  D
  . S DFN=0 F  S DFN=$O(^DGPM("AMV2",DATE,DFN)) Q:DFN'>0!(NEXT'="")!(STATE'="OK")  D
  . . Q:$D(SEEN(DFN))
@@ -128,13 +153,26 @@ ABSENCE
  . . . S ADMIT=$G(^DGPM(ADMISSION,0)) Q:ADMIT=""!(+$P(ADMIT,U,3)'=DFN)
  . . . S REVERSE=DATE,RETURNED=0 F  S REVERSE=$O(^DGPM("APCA",DFN,ADMISSION,REVERSE)) Q:REVERSE'>0!(REVERSE'<STOP)!RETURNED  D
  . . . . S EVENT=$G(^DGPM(+$O(^DGPM("APCA",DFN,ADMISSION,REVERSE,0)),0))
- . . . . I $P(EVENT,U,2)=3!("^14^22^23^24^42^"[("^"_$P(EVENT,U,18)_"^")) S RETURNED=1
+ . . . . S EVTYPE=$P(EVENT,U,18)
+ . . . . I $P(EVENT,U,2)=3!("^14^22^23^24^"[("^"_EVTYPE_"^")) S RETURNED=1
+ . . . . I EVTYPE=42,+EVENT'>NOW S RETURNED=1
  . . . Q:RETURNED
  . . . K VAIP S VAIP("D")=STOP D IN5^VADPT Q:+$G(VAIP(13))'>0
  . . . S WARD=$P($G(^DIC(42,+$P(ADMIT,U,6),0)),U) Q:WARD=""
  . . . S SEEN(DFN)=1,NAME=$P($G(^DPT(DFN,0)),U)
  . . . S KIND=$S(KIND=1:"Pass",KIND=2!(KIND=26):"Authorized absence",KIND=3!(KIND=25):"Unauthorized absence",1:"ASIH")
- . . . D ADD(NAME_" | "_KIND_" | Left: "_$$FMTE^XLFDT(DATE,5)_" | Expected return: "_$$FMTE^XLFDT(+$P(ADMIT,U,13),5)_" | Ward: "_WARD)
+ . . . I +$G(VAIP(4))=25 S KIND="Unauthorized absence"
+ . . . I +$G(VAIP(4))=26 S KIND="Authorized absence"
+ . . . S LOC=$P(ADMIT,U,5),DIV=""
+ . . . I DIVREAD S DIV=$P($G(^DG(40.8,+$P($G(^DIC(42,+$P(ADMIT,U,6),0)),U,11),0)),U)
+ . . . I LOC?1.N S LOC=$S(INSTREAD:$P($G(^DIC(4,+LOC,0)),U),1:"")
+ . . . I LOC="" S LOC=WARD
+ . . . K VA S SHORT="" D PID^VADPT6
+ . . . I $G(VA("BID"))?4N S SHORT=" | Patient ID: "_VA("BID")
+ . . . S LINE=NAME_SHORT_" | Left: "_$$FMTE^XLFDT(DATE,5)_" | Location: "_LOC
+ . . . I DIV'="" S LINE=LINE_" | Division: "_DIV
+ . . . I ENTRY="DGPASS" S LINE=LINE_" | "_KIND_" | Expected return: "_$$FMTE^XLFDT(+$P(ADMIT,U,13),5)
+ . . . D ADD(LINE)
  I 'COUNT S TEXT=TEXT_CRLF_"No available absence records were found on this page."
  Q
 ADD(ROW)

@@ -941,6 +941,9 @@ internal static class KernelMenuTests
             new { Name = "DISEARCH", Type = 'A' },
             new { Name = "SDCLINIC", Type = 'A' },
             new { Name = "DG REGISTRATION VIEW", Type = 'R' },
+            new { Name = "FHMTKTR", Type = 'R' },
+            new { Name = "XQ LIST UNREFERENCED OPTIONS", Type = 'R' },
+            new { Name = "XU-SPY-SHOW", Type = 'P' },
             new { Name = "LBRY RECIPIENTS", Type = 'R' }
         };
         foreach (var workflow in cases)

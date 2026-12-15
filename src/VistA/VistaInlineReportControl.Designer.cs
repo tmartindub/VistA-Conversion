@@ -11,6 +11,7 @@ namespace VistaStartup
         private System.Windows.Forms.TextBox outputTextBox;
         private System.Windows.Forms.TableLayoutPanel footer;
         private System.Windows.Forms.Label statusLabel;
+        private System.Windows.Forms.LinkLabel medicationGuideLink;
         private System.Windows.Forms.Button previousPageButton;
         private System.Windows.Forms.Button nextPageButton;
         private System.Windows.Forms.Button closeButton;
@@ -26,6 +27,7 @@ namespace VistaStartup
             this.outputTextBox = new System.Windows.Forms.TextBox();
             this.footer = new System.Windows.Forms.TableLayoutPanel();
             this.statusLabel = new System.Windows.Forms.Label();
+            this.medicationGuideLink = new System.Windows.Forms.LinkLabel();
             this.previousPageButton = new System.Windows.Forms.Button();
             this.nextPageButton = new System.Windows.Forms.Button();
             this.closeButton = new System.Windows.Forms.Button();
@@ -109,17 +111,19 @@ namespace VistaStartup
             this.outputTextBox.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
             this.outputTextBox.TabIndex = 1;
 
-            this.footer.ColumnCount = 4;
+            this.footer.ColumnCount = 5;
             this.footer.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.footer.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
             this.footer.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
             this.footer.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
             this.footer.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 80F));
             this.footer.RowCount = 1;
             this.footer.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.footer.Controls.Add(this.statusLabel, 0, 0);
-            this.footer.Controls.Add(this.previousPageButton, 1, 0);
-            this.footer.Controls.Add(this.nextPageButton, 2, 0);
-            this.footer.Controls.Add(this.closeButton, 3, 0);
+            this.footer.Controls.Add(this.medicationGuideLink, 1, 0);
+            this.footer.Controls.Add(this.previousPageButton, 2, 0);
+            this.footer.Controls.Add(this.nextPageButton, 3, 0);
+            this.footer.Controls.Add(this.closeButton, 4, 0);
             this.footer.Dock = System.Windows.Forms.DockStyle.Fill;
             this.footer.Margin = new System.Windows.Forms.Padding(0);
             this.footer.Name = "footer";
@@ -132,11 +136,21 @@ namespace VistaStartup
             this.statusLabel.Name = "statusLabel";
             this.statusLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
 
+            this.medicationGuideLink.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.medicationGuideLink.AutoSize = true;
+            this.medicationGuideLink.LinkColor = System.Drawing.Color.FromArgb(24, 79, 128);
+            this.medicationGuideLink.Margin = new System.Windows.Forms.Padding(0, 0, 12, 0);
+            this.medicationGuideLink.Name = "medicationGuideLink";
+            this.medicationGuideLink.TabIndex = 0;
+            this.medicationGuideLink.Text = "Open guide in browser";
+            this.medicationGuideLink.Visible = false;
+            this.medicationGuideLink.LinkClicked += new System.Windows.Forms.LinkLabelLinkClickedEventHandler(this.MedicationGuideLink_LinkClicked);
+
             this.previousPageButton.Anchor = System.Windows.Forms.AnchorStyles.Left;
             this.previousPageButton.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
             this.previousPageButton.Name = "previousPageButton";
             this.previousPageButton.Size = new System.Drawing.Size(98, 32);
-            this.previousPageButton.TabIndex = 0;
+            this.previousPageButton.TabIndex = 1;
             this.previousPageButton.Text = "Previous";
             this.previousPageButton.Visible = false;
             this.previousPageButton.UseVisualStyleBackColor = true;
@@ -146,7 +160,7 @@ namespace VistaStartup
             this.nextPageButton.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
             this.nextPageButton.Name = "nextPageButton";
             this.nextPageButton.Size = new System.Drawing.Size(98, 32);
-            this.nextPageButton.TabIndex = 1;
+            this.nextPageButton.TabIndex = 2;
             this.nextPageButton.Text = "Next";
             this.nextPageButton.Visible = false;
             this.nextPageButton.UseVisualStyleBackColor = true;
@@ -156,7 +170,7 @@ namespace VistaStartup
             this.closeButton.Margin = new System.Windows.Forms.Padding(0);
             this.closeButton.Name = "closeButton";
             this.closeButton.Size = new System.Drawing.Size(80, 32);
-            this.closeButton.TabIndex = 2;
+            this.closeButton.TabIndex = 3;
             this.closeButton.Text = "Close";
             this.closeButton.UseVisualStyleBackColor = true;
             this.closeButton.Click += new System.EventHandler(this.CloseButton_Click);

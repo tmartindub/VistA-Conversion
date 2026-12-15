@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -17,6 +18,7 @@ namespace VistaStartup
         private string nextAfter = "";
         private int viewGeneration;
         private bool hasPrompt;
+        private bool showsMedicationGuide;
         private bool loading;
 
         public VistaInlineReportControl()
@@ -27,10 +29,12 @@ namespace VistaStartup
         internal event EventHandler CloseRequested;
         internal bool SessionEnded { get; private set; }
 
-        internal void BeginView(string title, string prompt, Func<string, string, Task<NativeReportPage>> request)
+        internal void BeginView(string title, string prompt, Func<string, string, Task<NativeReportPage>> request,
+            bool showsMedicationGuide)
         {
             ResetView();
             this.request = request ?? throw new ArgumentNullException(nameof(request));
+            this.showsMedicationGuide = showsMedicationGuide;
             titleLabel.Text = title;
             outputTextBox.AccessibleName = title;
             hasPrompt = !string.IsNullOrWhiteSpace(prompt);
@@ -52,6 +56,9 @@ namespace VistaStartup
             request = null;
             SessionEnded = false;
             hasPrompt = false;
+            showsMedicationGuide = false;
+            medicationGuideLink.Tag = null;
+            medicationGuideLink.Visible = false;
             loading = false;
             previousPages.Clear();
             reportQuery = "";
@@ -105,6 +112,8 @@ namespace VistaStartup
             showReportButton.Enabled = false;
             previousPageButton.Enabled = false;
             nextPageButton.Enabled = false;
+            medicationGuideLink.Tag = null;
+            medicationGuideLink.Visible = false;
             statusLabel.Text = "Loading report...";
             try
             {
@@ -139,6 +148,24 @@ namespace VistaStartup
                 previousPageButton.Visible = previousPages.Count > 0;
                 nextPageButton.Visible = nextAfter.Length > 0;
                 outputTextBox.Text = page.Body;
+                if (showsMedicationGuide)
+                {
+                    const string guideMarker = "\r\nFDA Medication Guide URL:\r\n";
+                    int marker = page.Body.IndexOf(guideMarker, StringComparison.Ordinal);
+                    if (marker >= 0)
+                    {
+                        string address = page.Body.Substring(marker + guideMarker.Length);
+                        if (address.IndexOfAny(new[] { '\r', '\n' }) < 0 &&
+                            Uri.TryCreate(address, UriKind.Absolute, out var guide) &&
+                            guide.Scheme == Uri.UriSchemeHttps && guide.IsDefaultPort &&
+                            guide.UserInfo.Length == 0 && guide.Query.Length == 0 && guide.Fragment.Length == 0 &&
+                            guide.AbsolutePath.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                        {
+                            medicationGuideLink.Tag = guide;
+                            medicationGuideLink.Visible = true;
+                        }
+                    }
+                }
                 outputTextBox.Select(0, 0);
                 outputTextBox.ScrollToCaret();
                 statusLabel.Text = string.IsNullOrWhiteSpace(page.Body) ? "No report output was returned." : "";
@@ -170,6 +197,21 @@ namespace VistaStartup
                     else if (outputTextBox.TextLength != 0)
                         outputTextBox.Focus();
                 }
+            }
+        }
+
+        private void MedicationGuideLink_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
+        {
+            if (!(medicationGuideLink.Tag is Uri guide))
+                return;
+
+            try
+            {
+                Process.Start(new ProcessStartInfo(guide.AbsoluteUri) { UseShellExecute = true })?.Dispose();
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                statusLabel.Text = "VistA could not open the browser. You can copy the guide address from the report.";
             }
         }
 

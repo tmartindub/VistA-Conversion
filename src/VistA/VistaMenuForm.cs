@@ -266,12 +266,12 @@ namespace VistaStartup
                         case "FHPRC3": prompt = "Menu date"; break;
                         case "PSNONDF": prompt = "Include all drugs? Y/N"; break;
                         case "ENPLM20": prompt = "Project number or name"; break;
-                        case "ENINVINV": prompt = "Equipment number or lookup value (? for help)"; break;
+                        case "ENINVINV": prompt = "Equipment lookup or add |1, |2, |3, |DETAILS or |COMPONENTS"; break;
                         case "ENFS-2162-DISPLAY": prompt = "Local Engineering accident report number or prefix"; break;
                         case "ENEQ-FAILURE": prompt = "Enter ? for scope, dates, threshold, and vendor"; break;
-                        case "ENEQ-SYSTEM": prompt = "ALL or equipment lookup (? for fields)"; break;
+                        case "ENEQ-SYSTEM": prompt = "ALL or equipment lookup. Enter ALL|? for field and width choices."; break;
                         case "ENEQHID": prompt = "Equipment entry number or lookup value"; break;
-                        case "ENDSY": prompt = "Work order number (? for lookup help)"; break;
+                        case "ENDSY": prompt = "Work order number, or add |AC for accounting"; break;
                         case "ENPROJSTAT": prompt = "Project number or prefix (? for pages)"; break;
                         case "FHADMR2": prompt = "Start date|end date|ALL or communication office"; break;
                         case "FHADMR3": prompt = "Start date|end date|ALL or communication office"; break;
@@ -281,6 +281,7 @@ namespace VistaStartup
                         case "FHING13": prompt = "W for worksheet, R for report, or ?"; break;
                         case "FHMTKT": prompt = "ALL or N|diet name"; break;
                         case "FHPRC11": prompt = "Date|production facility (YYYY-MM-DD)"; break;
+                        case "FHMTKTR": prompt = "Date|meal|scope, or ? for the available choices"; break;
                         case "SDCLINIC": prompt = "Clinic name, ALL, or division,clinic"; break;
                         case "SDCLINLIST": prompt = "Division name, #ID, or ALL"; break;
                         case "SD CLN STOP CODE REP": prompt = "A for active, I for inactive, B for both"; break;
@@ -290,9 +291,9 @@ namespace VistaStartup
                         case "SDAM CANCELLED CLINIC RPT": prompt = "Clinic, start date, end date [, DETAIL]"; break;
                         case "SDAM RPT WAITING TIME": prompt = "Clinic, start date, end date [, FULL]"; break;
                         case "SDCLINIC ASSIGNMENT": prompt = "Clinic [, as-of date [, ALL]]"; break;
-                        case "DIINQUIRE": prompt = "File number|record name or #number"; break;
-                        case "DIPRINT": prompt = "File number|field numbers|name prefix, or ?"; break;
-                        case "DISEARCH": prompt = "File number|field number|operator|value, or ?"; break;
+                        case "DIINQUIRE": prompt = "File number or name|record name or #number, with optional |field number"; break;
+                        case "DIPRINT": prompt = "File number or name|fields|name prefix, or ?"; break;
+                        case "DISEARCH": prompt = "File number or name|field|operator|value, or ?"; break;
                         case "DDXP FORMAT DOCUMENTATION": prompt = "Format name, ALL, or ??"; break;
                         case "DIFG DISPLAY": prompt = "Filegram template name or ??"; break;
                         case "DIFG VIEW": prompt = "Filegram date, #record number, or ??"; break;
@@ -301,16 +302,17 @@ namespace VistaStartup
                         case "XQHELP-UPDATE": prompt = "Start date|end date (YYYY-MM-DD), or blank for all"; break;
                         case "XUPRINT": prompt = "Option name or prefix, or blank for all"; break;
                         case "XUXREF": prompt = "Package or option name, or ?"; break;
+                        case "XQ LIST UNREFERENCED OPTIONS": prompt = "Package name, option name, or ALL"; break;
                         case "XTPM PATCH STATISTICS": prompt = "Reporting group(s)|start date|end date, or ?"; break;
                         case "XU CHECKSUM REPORT": prompt = "Routine name, prefix, ALL, or ?"; break;
                         case "DG ABSENCE OUTPUT": prompt = "Date of absence (YYYY-MM-DD), or blank for today"; break;
                         case "DG ASIH LIST": prompt = "Date of ASIH (YYYY-MM-DD), or blank for today"; break;
                         case "DG DISPOSITION SUMMARY": prompt = "Start date|end date, or a month (YYYY-MM)"; break;
                         case "DG INPATIENT HISTORICAL": prompt = "Date of stay|ward name (YYYY-MM-DD)"; break;
-                        case "DG INPATIENT LIST": prompt = "WARD or NAME, with optional |start|end|division"; break;
+                        case "DG INPATIENT LIST": prompt = "WARD or NAME, with optional |start|end|division|BREAKOUT"; break;
                         case "DG INPATIENT INQUIRY EXTENDED": prompt = "Patient name or #record, with optional |#admission"; break;
-                        case "DG PTF COMPREHENSIVE INQUIRY": prompt = "Patient name or #record, with optional |#PTF"; break;
-                        case "DG REGISTRATION VIEW": prompt = "Patient name or #record, with optional |section"; break;
+                        case "DG PTF COMPREHENSIVE INQUIRY": prompt = "Patient name or #record, with optional |#PTF and |section"; break;
+                        case "DG REGISTRATION VIEW": prompt = "Patient name or #record|section, or ? for sections"; break;
                         case "ENEQ-REPLACE": prompt = "ALL or start date|end date (YYYY-MM-DD)"; break;
                         case "ENEQ-WARRANTY": prompt = "ALL or start date|end date (YYYY-MM-DD)"; break;
                         case "ENPMHOURS": prompt = "ALL, shop, or shop|start month|end month"; break;
@@ -326,7 +328,7 @@ namespace VistaStartup
                         case "PSNVIEW": prompt = "G|drug name or C|class code"; break;
                         case "PSNLOOK": prompt = "Local drug name or synonym"; break;
                         case "PSNACT": prompt = "P|product, C|CMOP ID, N|NDC, or U|UPN"; break;
-                        case "PSJI DRUG FORM": prompt = "A for additives or S for solutions, with optional |name"; break;
+                        case "PSJI DRUG FORM": prompt = "A or S, optional |drug|IV room. Enter ROOMS to list."; break;
                         case "XMMGR-BKFILER-ACT": prompt = "Run date (YYYY-MM-DD), blank for yesterday"; break;
                         case "XMMGR-BKFILER-STAT": prompt = "Run date (YYYY-MM-DD), blank for yesterday"; break;
                         case "XMQHIST": prompt = "Month or year, optionally start,end"; break;
@@ -335,7 +337,8 @@ namespace VistaStartup
                         case "LBRY RECIPIENTS": prompt = "Library site and order (e.g. #1,TITLE or ?)"; break;
                     }
                     ShowNativeOption(inlineReport);
-                    inlineReport.BeginView(reportTitle, prompt, (value, after) => readInlineReport(option, value, after));
+                    inlineReport.BeginView(reportTitle, prompt, (value, after) => readInlineReport(option, value, after),
+                        option == "PSN MED GUIDE");
                 }
                 else if (nextPage.WorkflowOption != null)
                 {

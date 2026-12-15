@@ -238,6 +238,7 @@ namespace VistaStartup
                         case "XUDISPLAY":
                         case "XQHELP-UPDATE":
                         case "XUPRINT":
+                        case "XU-SPY-SHOW":
                         case "XULIST": expectedType = 'P'; break;
                         case "SDCLINIC":
                         case "SDAM CANCELLED CLINIC RPT":
@@ -338,6 +339,7 @@ namespace VistaStartup
                 case "LBRY RECIPIENTS": return "List of Recipients";
                 case "XUDISPLAY": return "Display Device Data";
                 case "XULIST": return "List Terminal Types";
+                case "XU-SPY-SHOW": return "Display the Kernel Audit Parameters";
                 case "XQOOSHOW": return "List Defined Option Sets";
                 case "ENINVINV": return "Display Equipment Record";
                 case "ENFS-2162-DISPLAY": return "Display 2162 Report";
@@ -354,6 +356,7 @@ namespace VistaStartup
                 case "FHING13": return "Display Ingredient Inventory List";
                 case "FHMTKT": return "List Diet Patterns";
                 case "FHPRC11": return "Print Daily Diet Menus";
+                case "FHMTKTR": return "Print Tabulated Recipe List";
                 case "SDCLINIC": return "Clinic Profile";
                 case "SDCLINLIST": return "Clinic List (Day of Week)";
                 case "SD CLN STOP CODE REP": return "Non-Conforming Clinics Stop Code Report";
@@ -374,6 +377,7 @@ namespace VistaStartup
                 case "XQHELP-UPDATE": return "New/Revised Help Frames";
                 case "XUPRINT": return "Print Option File";
                 case "XUXREF": return "List Options by Parents and Use";
+                case "XQ LIST UNREFERENCED OPTIONS": return "List Unreferenced Options";
                 case "XTPM PATCH STATISTICS": return "Patch Statistics by Reporting Group";
                 case "XU CHECKSUM REPORT": return "Compare local/national checksums report";
                 case "DG ABSENCE OUTPUT": return "Absence List";

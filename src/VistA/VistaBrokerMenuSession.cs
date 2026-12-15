@@ -36,6 +36,7 @@ namespace VistaStartup
         private const string DieteticsActivityProcedure = "ZVC DIETETICS ACTIVITY";
         private const string DieteticsIngredientsProcedure = "ZVC DIETETICS INGREDIENTS";
         private const string DieteticsMenusProcedure = "ZVC DIETETICS MENUS";
+        private const string TabulatedRecipeProcedure = "ZVC DIETETICS RECIPES";
         private const string ClinicCatalogProcedure = "ZVC CLINIC CATALOG";
         private const string SchedulingAppointmentsProcedure = "ZVC SCHED APPT READ";
         private const string SchedulingEnrollmentProcedure = "ZVC SCHED ENROLL READ";
@@ -247,6 +248,7 @@ namespace VistaStartup
                 case "XUDISPLAY":
                 case "XULIST":
                 case "XQOOSHOW":
+                case "XU-SPY-SHOW":
                     return Request(() => MailManReader.ReadNativeReport(
                         CallProcedure(KernelCatalogProcedure, option, value, after)));
                 case "ENINVINV":
@@ -276,6 +278,9 @@ namespace VistaStartup
                 case "FHPRC11":
                     return Request(() => MailManReader.ReadNativeReport(
                         CallProcedure(DieteticsMenusProcedure, option, value, after)));
+                case "FHMTKTR":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(TabulatedRecipeProcedure, option, value, after)));
                 case "SDCLINIC":
                 case "SDCLINLIST":
                 case "SD CLN STOP CODE REP":
@@ -306,6 +311,7 @@ namespace VistaStartup
                 case "XQHELP-UPDATE":
                 case "XUPRINT":
                 case "XUXREF":
+                case "XQ LIST UNREFERENCED OPTIONS":
                     return Request(() => MailManReader.ReadNativeReport(
                         CallProcedure(KernelReferencesProcedure, option, value, after)));
                 case "XTPM PATCH STATISTICS":
