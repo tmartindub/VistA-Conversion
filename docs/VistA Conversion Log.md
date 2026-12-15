@@ -90,3 +90,21 @@ Treatment Re-release previews an individual record or an exact release-date grou
 Both final routines compiled in TOU, denied unsigned writes, and were deployed through the existing Broker workspace. The 42 Kernel menu tests, 12 MailMan tests, and 21 isolated form assertions passed. TOU has no Dental patients, providers, treatment rows, or site records for populated appointment save and re-release verification. No application data was changed during these deployment checks.
 
 Use the [Dental option coverage guide](Dental%20Option%20Coverage.md) for the option-level status and the [installation guide](../tools/Install-VistaMenu.md) to reproduce the deployment on another machine.
+
+## Live CPM and Treatment Re-release checks
+
+Both menu choices opened native C# forms in the same authenticated desktop session. CPM Appointment Entry opened with focus in the patient lookup. Blank Enter displayed appointment help. An unavailable test record received the expected response and Save stayed disabled. Esc restored focus to the Dental option box.
+
+Treatment Re-release opened with focus in the Dental station field. Blank Enter displayed the installed missing-station message and the re-release action stayed disabled. Help explained selecting a treatment record or exact release date and reviewing the preview. Esc restored focus to the Program Management option box.
+
+The live checks exercised the available paths in TOU. The test database has no Dental sites, providers, or treatments to verify a populated save or re-release. Use authorized fixtures to verify those transitions before recording populated parity.
+
+The second live check confirmed that CPM returned no matching active Dental provider and that preview Enter returned the installed missing-station message. Neither form enabled its write action. Esc restored focus to the corresponding menu field.
+
+## Optional native treatment editor
+
+The updated x86 desktop and scoped Broker RPC were deployed. The optional editor opens after previewing an individual released treatment. It uses the 41 fields in the installed Endodontics, Oral Surgery, Periodontics, and General Dentistry templates, in the order selected by provider type. FileMan permissions govern the displayed and editable values. Save checks the record and release snapshot, applies the installed field rules in a transaction, and verifies the indexes. After Save, the desktop refreshes the preview so the user can confirm re-release separately.
+
+The editor uses the same authenticated Broker session. It accepts authorized existing Dental patients and the installed GROUP selection. It records the Change/Delete indicator as a field. Validation errors keep the treatment open for correction.
+
+Verification included 42 Kernel and 12 MailMan/report checks, 30 isolated WinForms editor checks, and 20 read-only TOU rule and template checks. In the deployed release, the signed-in re-release form displayed Edit treatment and Enable re-release. Both stayed disabled after TOU returned the missing-station message. Esc restored focus to the Program Management option box. TOU has no treatment records for a populated editor save or re-release test.

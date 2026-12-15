@@ -1,0 +1,319 @@
+ROUTINE ZVCDEDT [Type=MAC]
+ZVCDEDT ; Native edit of the released Dental Treatment Data line templates
+ Q
+ ;
+EDIT(REPLY,MODE,WIRE) ; RPC ZVC DENTAL LINE EDIT
+ N U,DT,QUERY,STATE,BODY,EX
+ S U="^",DT=$$DT^XLFDT(),STATE="INVALID",BODY="Enter a valid Dental line edit request.",REPLY="DENTLINE|1|NO_ACCESS|"
+ I '$$ACCESS^ZVCDRLS(0) Q
+ I '$$DEFINITION() Q
+ I '$$DECODE($G(WIRE),.QUERY) G RETURN
+ S QUERY=$REPLACE(QUERY,$C(13,10),$C(10))
+ I $TR(QUERY,$C(9,10))?.E1C.E!(QUERY[U) G RETURN
+ TRY {
+  I $G(MODE)="LOOKUP" D LOOKUP
+  I $G(MODE)="OPEN" D REQUEST(0)
+  I $G(MODE)="SAVE" D REQUEST(1)
+ } CATCH EX {
+  S STATE="ERROR",BODY="The Dental line edit request could not be completed."
+ }
+RETURN
+ I $L($ZCONVERT(BODY,"O","UTF8"))>5950 S STATE="TOO_LARGE",BODY="The Dental line edit response is too large."
+ S REPLY="DENTLINE|1|"_STATE_"|"_$$ENCODE^ZVCPAT(BODY)
+ Q
+ ;
+DECODE(WIRE,TEXT)
+ N ABC,OK,EX
+ S ABC="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/",TEXT=""
+ I WIRE=""!($L(WIRE)>1024)!($L(WIRE)#4) Q 0
+ I $TR($P(WIRE,"="),ABC)'=""!($L(WIRE,"=")>3)!($TR($P(WIRE,"=",2,99),"=")'="") Q 0
+ TRY {
+  S TEXT=$ZCONVERT($SYSTEM.Encryption.Base64Decode(WIRE),"I","UTF8")
+  S OK=$$ENCODE^ZVCPAT(TEXT)=WIRE
+ } CATCH EX {
+  S OK=0
+ }
+ Q OK
+ ;
+DEFINITION()
+ N A,C,F,I,X
+ ; Pin the vetted input transforms and executable cross-references.
+ S C=".01;.3;.4;.5;2;4.5;5;6;7.1;8;10;11;12;21;27;32;37;6.2;6.4;25;22;28;29;30;31;35;19;16;7;33;24;34;23;36;17;38;14;15;6.6;6.7;6.8;40",A=""
+ F I=1:1:$L(C,";") D
+ . S F=$P(C,";",I),A=A_F_"|"_$G(^DD(221,F,0))_"|"_$G(^DD(221,F,2))_"|"_$G(^DD(221,F,12.1))_"|"_$G(^DD(221,F,"DEL"))_"|",X=0
+ . F  S X=$O(^DD(221,F,1,X)) Q:X'>0  S A=A_$G(^DD(221,F,1,X,0))_"|"_$G(^(1))_"|"_$G(^(2))_"|"
+ Q $$DIGEST^ZVCDRLS(A)="a5LYzTxWfKql26NZU4Avr2Uq4goa6tJTqSFTgj4alZM="
+ ;
+TEMPLATE(NODE,NAME,ORDER)
+ N CLASS,T,EXPECT
+ S CLASS=$E($P(NODE,U,10),2)
+ S NAME=$S(CLASS=1:"DENTENDM",CLASS=2!(CLASS=3):"DENTORAM",CLASS=6:"DENTPERIM",1:"DENTGENM")
+ S T=+$O(^DIE("B",NAME,0)),ORDER=$G(^DIE(T,"DR",1,221))
+ I 'T!$O(^DIE("B",NAME,T)) Q 0
+ I $P($G(^DIE(T,0)),U)'=NAME!(+$P($G(^DIE(T,0)),U,4)'=221) Q 0
+ I NAME="DENTENDM" S EXPECT=".01;.3;.5;2;4.5;5;6;6.4;7.1;10;8;16;19;22;37;6.2;25;11;12;21;27;32;7;23;24;28;29;30;31;33;34;35;36;17;38;14;15;6.6;6.7;6.8;40;"
+ I NAME="DENTORAM" S EXPECT=".01;.3;.5;2;4.5;5;6;6.4;7.1;8;35;36;37;16;17;19;10;6.2;38;14;15;34;7;25;33;23;11;12;21;27;32;24;28;29;30;31;22;6.6;6.7;6.8;40;"
+ I NAME="DENTPERIM" S EXPECT=".01;.3;.5;2;4.5;5;6.4;10;11;25;24;23;37;19;34;16;8;6;7.1;6.2;33;12;21;27;32;7;22;28;29;30;31;35;36;17;38;14;15;6.6;6.7;6.8;40;"
+ I NAME="DENTGENM" S EXPECT=".01;.3;.5;2;4.5;5;6;7.1;8;10;11;12;21;27;32;37;6.2;6.4;25;22;28;29;30;31;35;19;16;7;33;24;34;23;36;17;38;14;15;6.6;6.7;6.8;40;"
+ Q ORDER=EXPECT
+ ;
+REQUEST(SAVE)
+ N ID,STATION,ROW,SELECTOR,ROWS,COUNT,SNAPSHOT,KIND
+ I SAVE,$L(QUERY,$C(10))<5 Q
+ I 'SAVE,$L(QUERY,$C(10))'=2 Q
+ I '+$O(^DENT(225,0)) D NOSETUP^ZVCDRLS Q
+ I '$$STATION^ZVCDRLS($P(QUERY,$C(10)),.STATION) S STATE="NOT_FOUND",BODY="No Dental station matches the selection." Q
+ S SELECTOR=$$TRIM^XLFSTR($P(QUERY,$C(10),2))
+ I $E(SELECTOR)="#" S SELECTOR=$E(SELECTOR,2,99) I '$$IEN^ZVCDRLS(SELECTOR) Q
+ I SAVE,'$$IEN^ZVCDRLS(SELECTOR) Q
+ I 'SAVE,'$$IEN^ZVCDRLS(SELECTOR) D  Q:STATE'="OK"
+ . S KIND="RECORD",SELECTOR=$$TREATDATE^ZVCDRLS(SELECTOR)
+ . I SELECTOR="" Q
+ . D SELECT^ZVCDRLS
+ . I STATE="OK",COUNT=1 S SELECTOR=$O(ROWS(""))
+ S ID=SELECTOR
+ I '$$RECORD^ZVCDRLS(ID,STATION,"",.ROW) D EMPTY^ZVCDRLS Q
+ I SAVE D SAVE(ID,STATION) Q
+ D OPEN(ID,STATION)
+ Q
+ ;
+OPEN(ID,STATION)
+ N NAME,ORDER,ROW,NODE,RELEASE,TOKEN,I,F,KEY,LABEL,VALUE,DESCRIPTION,PERMITTED,READABLE,TYPE
+ I '$$RECORD^ZVCDRLS(ID,STATION,"",.ROW) D EMPTY^ZVCDRLS Q
+ S NODE=$G(^DENT(221,ID,0)),RELEASE=$G(^DENT(221,ID,.1))
+ I $P(ROW,U,4)'=$$DIGEST^ZVCDRLS(NODE_U_RELEASE) D STALE Q
+ I '$$TEMPLATE(NODE,.NAME,.ORDER) S STATE="NO_ACCESS",BODY="The installed Dental line template differs from the reviewed definition." Q
+ S TOKEN=$$TOKEN(ID,NODE,RELEASE),BODY=ID_$C(10)_TOKEN_$C(10)_NAME,PERMITTED=$$FILEACCESS^ZVCDWORK(221,"WR")
+ F I=1:1:$L(ORDER,";")-1 D
+ . S F=$P(ORDER,";",I),KEY=$P($P(^DD(221,F,0),U,4),";",2),LABEL=$$TEXT^ZVCMAILR($$TRIM^XLFSTR($P(^DD(221,F,0),U))),VALUE=$P(NODE,U,KEY),DESCRIPTION="",TYPE=$$KIND(F)
+ . S READABLE=$$FIELDOK^ZVCDWORK(221,F,8)
+ . I READABLE D DISPLAY
+ . E  S VALUE="",DESCRIPTION="Restricted"
+ . I 'READABLE!('PERMITTED)!('$$FIELDOK^ZVCDWORK(221,F,9)) S TYPE="READONLY"
+ . S BODY=BODY_$C(10)_F_$C(9)_LABEL_$C(9)_TYPE_$C(9)_$$TEXT^ZVCMAILR(VALUE)_$C(9)_$$TEXT^ZVCMAILR(DESCRIPTION)
+ S STATE="OK"
+ Q
+ ;
+DISPLAY
+ I TYPE="DATE" S DESCRIPTION=$$FMTE^XLFDT(+VALUE,"5Z"),VALUE=DESCRIPTION Q
+ I TYPE="PATIENT" S DESCRIPTION=VALUE,VALUE=$S(VALUE="GROUP":"GROUP",+$P(NODE,U,4)>0:"#"_$P(NODE,U,4),1:VALUE) Q
+ I VALUE="" Q
+ I TYPE="STATION" S DESCRIPTION=VALUE Q
+ I TYPE="SET" S DESCRIPTION=$$EXTERNAL^DILFD(221,F,"",VALUE) Q
+ I TYPE="NUMBER" S DESCRIPTION=VALUE Q
+ I $$LOOKFILE(F),'$$LOOKACCESS(F) S DESCRIPTION="Restricted",VALUE="" Q
+ S DESCRIPTION=$$EXTERNAL^DILFD(221,F,"",VALUE),VALUE="#"_VALUE
+ Q
+ ;
+KIND(F)
+ Q $S(F=.01:"DATE",F=.3:"STATION",F=.5:"PROVIDER",F=2:"PATIENT",F=4.5:"CATEGORY",F=5:"BED",$P(^DD(221,F,0),U,2)["S":"SET",1:"NUMBER")
+ ;
+LOOKFILE(F)
+ Q $S(F=.3:225,F=.5:220.5,F=2:2,F=4.5:220.2,F=5:220.4,1:0)
+ ;
+LOOKACCESS(F)
+ Q $S(F=.3:$$READ^ZVCDRPT(225,"^DENT(225,"),F=.5:$$READ^ZVCDRPT(220.5,"^DENT(220.5,"),F=2:$$VISIBLE^ZVCFDICT(2)&$$READ^ZVCDRPT(220,"^DENT(220,"),F=4.5:$$READ^ZVCDRPT(220.2,"^DIC(220.2,"),F=5:$$READ^ZVCDRPT(220.4,"^DIC(220.4,"),1:0)
+ ;
+LOOKUP
+ N F,FILE,PREFIX,MATCHES,ERR,INDEX,ID,NAME,SCREEN
+ I $L(QUERY,$C(10))'=2 Q
+ S F=$P(QUERY,$C(10)),PREFIX=$$UP^XLFSTR($$TRIM^XLFSTR($P(QUERY,$C(10),2))),FILE=$$LOOKFILE(F)
+ I $L(PREFIX)>65 Q
+ I (";6;6.2;6.4;6.6;6.7;7;7.1;11;12;25;38;40;"[(";"_F_";")),((F?1.2N)!(F?1.2N1"."1N)) D SETLIST(F,PREFIX) Q
+ I 'FILE Q
+ I '$$FIELDOK^ZVCDWORK(221,F,8)!('$$LOOKACCESS(F)) S STATE="NO_ACCESS",BODY="FileMan does not permit that lookup." Q
+ S SCREEN=$S(F=2:"I $$DENTPAT^ZVCDRPT(Y)",F=.5:"I $$PROVIDER^ZVCDEDT(Y)",1:"")
+ D LIST^DIC(FILE,"","@;.01E","MQ",35,"",PREFIX,"B",SCREEN,"","MATCHES","ERR")
+ I $D(ERR("DIERR")) S STATE="ERROR",BODY="FileMan could not look up Dental values." Q
+ S INDEX=0,BODY="",STATE="OK"
+ F  S INDEX=$O(MATCHES("DILIST",2,INDEX)) Q:INDEX'>0  D
+ . S ID=$G(MATCHES("DILIST",2,INDEX)),NAME=$$TEXT^ZVCMAILR($G(MATCHES("DILIST","ID",INDEX,.01)))
+ . I ID>0,NAME'="" S BODY=BODY_$S(BODY="":"",1:$C(10))_"#"_ID_$C(9)_NAME
+ I BODY="" S STATE="NOT_FOUND",BODY="No matching entries were found."
+ Q
+ ;
+SETLIST(F,PREFIX)
+ N CHOICES,I,ITEM,CODE,LABEL
+ I '$$FIELDOK^ZVCDWORK(221,F,8) S STATE="NO_ACCESS",BODY="FileMan does not permit that lookup." Q
+ S CHOICES=$P(^DD(221,F,0),U,3),STATE="OK",BODY=$S(PREFIX="":$C(9)_"Clear this optional field",1:"")
+ F I=1:1:$L(CHOICES,";")-1 D
+ . S ITEM=$P(CHOICES,";",I),CODE=$P(ITEM,":"),LABEL=$$TEXT^ZVCMAILR($P(ITEM,":",2,99))
+ . I PREFIX'="",PREFIX'=$E(CODE,1,$L(PREFIX)),PREFIX'=$E($$UP^XLFSTR(LABEL),1,$L(PREFIX)) Q
+ . S BODY=BODY_$S(BODY="":"",1:$C(10))_CODE_$C(9)_LABEL
+ I BODY="" S STATE="NOT_FOUND",BODY="No matching choices were found."
+ Q
+ ;
+PROVIDER(ID)
+ N V
+ S V=$G(^DENT(220.5,ID,0))
+ Q ($P(V,U,2)?4N)&($P(V,U,3)="")
+ ;
+TOKEN(ID,NODE,RELEASE)
+ Q $$DIGEST^ZVCDRLS(DUZ_U_$J_U_ID_U_NODE_U_RELEASE)
+ ;
+STALE
+ S STATE="STALE",BODY="This treatment changed. Open it again before saving."
+ Q
+ ;
+SAVE(ID,STATION)
+ N EX,TOKEN,WARNINGMODE
+ I $TLEVEL S STATE="ERROR",BODY="The Dental update could not start." Q
+ S TOKEN=$P(QUERY,$C(10),3),WARNINGMODE=$P(QUERY,$C(10),4)
+ I $L(TOKEN)'=44!(WARNINGMODE'="CHECK"&(WARNINGMODE'="CONFIRM")) Q
+ I '$$FILEACCESS^ZVCDWORK(221,"WR") S STATE="NO_ACCESS",BODY="FileMan does not permit writing Dental Treatment Data." Q
+ ; The file lock also serializes date keys and conflicts with the installed record lock.
+ L +^DENT(221):1
+ E  S STATE="BUSY",BODY="Another user is editing Dental Treatment Data. Try again." Q
+ TRY {
+  D CHANGE(ID,STATION,TOKEN,WARNINGMODE)
+ } CATCH EX {
+  I $TLEVEL TROLLBACK 1
+  S STATE="ERROR",BODY="FileMan could not complete the Dental line edit."
+ }
+ L -^DENT(221)
+ Q
+ ;
+CHANGE(ID,STATION,TOKEN,WARNINGMODE)
+ N OLD,REL,ROW,NAME,ORDER,NEW,FDA,F,KEY,VALUE,PARSED,CHANGES,ERR,PART,LINE,WARN,ERROR,DFN,SSN,DENTDFN,DENTSSN,PATIENTCHANGED,REBIND
+ I '$$ACCESS^ZVCDRLS(0)!('$$DEFINITION())!('$$FILEACCESS^ZVCDWORK(221,"WR")) S STATE="NO_ACCESS",BODY="The Dental line editor is no longer available." Q
+ I '$$RECORD^ZVCDRLS(ID,STATION,"",.ROW) D STALE Q
+ S OLD=$G(^DENT(221,ID,0)),REL=$G(^DENT(221,ID,.1))
+ I TOKEN'=$$TOKEN(ID,OLD,REL)!($P(ROW,U,4)'=$$DIGEST^ZVCDRLS(OLD_U_REL)) D STALE Q
+ I '$$TEMPLATE(OLD,.NAME,.ORDER) S STATE="NO_ACCESS",BODY="The installed Dental line template differs from the reviewed definition." Q
+ S NEW=OLD,WARN="",STATE="OK",BODY="",DFN=$P(OLD,U,4),SSN=$P(OLD,U,2)
+ F PART=5:1:$L(QUERY,$C(10)) Q:STATE'="OK"  D
+ . S LINE=$P(QUERY,$C(10),PART),F=$P(LINE,$C(9)),VALUE=$$TRIM^XLFSTR($P(LINE,$C(9),2))
+ . I (F'?1.2N)&(F'?.2N1"."1.2N) S STATE="INVALID",BODY="Enter a single Dental field number." Q
+ . I $L(LINE,$C(9))'=2!((";"_ORDER)'[(";"_F_";"))!($D(CHANGES(F))) S STATE="INVALID",BODY="One or more submitted fields are outside the installed Dental line template." Q
+ . S CHANGES(F)=""
+ . I '$$FIELDOK^ZVCDWORK(221,F,8)!('$$FIELDOK^ZVCDWORK(221,F,9)) S STATE="NO_ACCESS",BODY="FileMan does not permit writing one or more Dental fields." Q
+ . D PARSE(F,VALUE,ID,.PARSED,.DFN,.SSN)
+ . I STATE'="OK" Q
+ . S KEY=$P($P(^DD(221,F,0),U,4),";",2),$P(NEW,U,KEY)=PARSED
+ . I PARSED'=$P(OLD,U,KEY) S FDA(221,ID_",",F)=$S(PARSED="":"@",1:PARSED)
+ . I F=.5 S $P(NEW,U,10)=$P(^DENT(220.5,+PARSED,0),U,2)
+ I STATE'="OK" Q
+ S REBIND=$D(CHANGES(2))&($P(OLD,U,39)=$P(NEW,U,39))&(DFN'=$P(OLD,U,4))
+ S PATIENTCHANGED=$D(FDA(221,ID_",",2))!REBIND
+ I PATIENTCHANGED D
+ . S $P(NEW,U,4)=DFN,$P(NEW,U,2)=SSN
+ . I $P(NEW,U,39)="GROUP" S $P(NEW,U,26)=4 Q
+ . I $P(OLD,U,39)="GROUP",'$D(CHANGES(25)) S $P(NEW,U,26)=""
+ I $P(NEW,U,39)="GROUP",$P(NEW,U,26)'=4 S STATE="INVALID",BODY="The GROUP dental patient uses the GROUP patient education code." Q
+ I '$$VALIDATE(NEW,.ERROR,.WARN) S STATE="INVALID",BODY=ERROR Q
+ I '$D(FDA),'REBIND D OPEN(ID,STATION) Q
+ I $D(FDA(221,ID_",",40)),$P(NEW,U,5)="D" D NOTE(.WARN,"The DELETE indicator will be saved. This request leaves the treatment record in place.")
+ I WARN'="",WARNINGMODE'="CONFIRM" S STATE="WARN",BODY=WARN Q
+ TSTART
+ I PATIENTCHANGED,DFN S DENTDFN=DFN,DENTSSN=SSN
+ I $D(FDA) D FILE^DIE("","FDA","ERR")
+ I $D(ERR("DIERR")) TROLLBACK 1 S STATE="INVALID",BODY="FileMan rejected the Dental field values." Q
+ ; The installed GROUP trigger leaves the old pointer behind when changing from a patient.
+ I REBIND D
+ . N DA,X
+ . S DA=ID,X=$P(NEW,U,39),DENTDFN=DFN,DENTSSN=SSN
+ . D DPKILL^DENTE3,DPSET^DENTE3
+ I PATIENTCHANGED,$P(NEW,U,39)="GROUP" S $P(^DENT(221,ID,0),U,4)="",$P(^DENT(221,ID,0),U,26)=4
+ I '$$SAME($G(^DENT(221,ID,0)),NEW)!($G(^DENT(221,ID,.1))'=REL) TROLLBACK 1 S STATE="ERROR",BODY="The Dental field update did not match the previewed values. The edit was rolled back." Q
+ I '$$INDEX(ID,OLD,NEW,REL) TROLLBACK 1 S STATE="ERROR",BODY="The Dental indexes did not match. The edit was rolled back." Q
+ D OPEN(ID,$P(NEW,U,40))
+ I STATE'="OK" TROLLBACK 1 S BODY="The updated Dental record could not be verified. The edit was rolled back." Q
+ TCOMMIT
+ Q
+ ;
+PARSE(F,VALUE,ID,PARSED,DFN,SSN)
+ N TYPE,ERR,SELECTED,NODE,X,Y,%DT,MAX,CAUTION,ORIGINAL,STAMP,FILE,TOKEN,OPTION,VALID,SEQUENCE
+ S PARSED="",TYPE=$$KIND(F),BODY="Enter a valid value for "_$$TEXT^ZVCMAILR($$TRIM^XLFSTR($P(^DD(221,F,0),U)))_"."
+ I F=.01 D  Q
+ . S X=VALUE,%DT="STX",%DT(0)="-NOW"
+ . I VALUE="" S STATE="INVALID" Q
+ . D ^%DT
+ . I Y'>0 S STATE="INVALID" Q
+ . S PARSED=Y,ORIGINAL=$P($G(^DENT(221,ID,0)),U)
+ . I PARSED'=ORIGINAL,$O(^DENT(221,"B",PARSED,0)) D
+ . . S STAMP=$$CHECK^DENTE1(221,PARSED)
+ . . I STAMP'=PARSED D NOTE(.WARN,"That treatment time is already in use. The installed rule uses "_$$FMTE^XLFDT(STAMP,"5Z")_".")
+ . . S PARSED=STAMP
+ I F=.3 D  Q
+ . I VALUE=""!('$$LOOKACCESS(F))!('$$STATION^ZVCDRLS(VALUE,.PARSED)) S STATE="INVALID"
+ I F=2,VALUE="GROUP" S DFN="",SSN="000000001",PARSED="GROUP" Q
+ I F=5,VALUE="" Q
+ I $$LOOKFILE(F) D  Q
+ . I VALUE=""!('$$LOOKACCESS(F)) S STATE="INVALID" Q
+ . S FILE=$$LOOKFILE(F),TOKEN=VALUE
+ . I $E(TOKEN)="#" S TOKEN=$C(96)_$E(TOKEN,2,99)
+ . S OPTION=$S(F=2:"I $$DENTPAT^ZVCDRPT(Y)",F=.5:"I $$PROVIDER^ZVCDEDT(Y)",1:"")
+ . S SELECTED=$$FIND1^DIC(FILE,"","X",TOKEN,"B",OPTION,"ERR")
+ . I 'SELECTED!$D(ERR("DIERR")) S STATE="INVALID" Q
+ . I F=2 D  Q
+ . . I '$$DENTPAT^ZVCDRPT(SELECTED) S STATE="NO_ACCESS" Q
+ . . S NODE=$G(^DPT(SELECTED,0)),PARSED=$P(NODE,U),SSN=$P(NODE,U,9),DFN=SELECTED
+ . . I PARSED="" S STATE="INVALID" Q
+ . . I SSN'?9N,SSN'?9N1"P" S STATE="INVALID"
+ . I F=.5,'$$PROVIDER(SELECTED) S STATE="INVALID" Q
+ . S PARSED=SELECTED
+ I VALUE="" Q
+ I TYPE="SET" D  Q
+ . S SEQUENCE=$P(^DD(221,F,0),U,3),VALID=0,TOKEN=$$UP^XLFSTR(VALUE)
+ . F OPTION=1:1:$L(SEQUENCE,";")-1 I TOKEN=$P($P(SEQUENCE,";",OPTION),":")!(TOKEN=$$UP^XLFSTR($P($P(SEQUENCE,";",OPTION),":",2))) S VALID=1,PARSED=$P($P(SEQUENCE,";",OPTION),":") Q
+ . I 'VALID S STATE="INVALID"
+ I VALUE'?1.2N!(VALUE'=+VALUE) S STATE="INVALID" Q
+ ; Retain the installed hard bounds and replace interactive excessive-value prompts with confirmation.
+ S MAX=$S(F=8!(F=15)!(F=16)!(F=17)!(F=23)!(F=24):4,F=10!(F=21)!(F=29):24,F=27!(F=28)!(F=30):28,F=14!(F=31)!(F=32):2,F=19!(F=34):99,F=22:8,F=33:10,F=35!(F=36):32,F=37:39,F=6.8:3,1:-1)
+ I +VALUE>MAX S STATE="INVALID" Q
+ S PARSED=+VALUE,CAUTION=$S(F=21:11,F=27!(F=29)!(F=35):10,F=37:16,F=22:5,F=28:8,F=19!(F=34):50,F=33:2,F=36:3,1:MAX)
+ I +VALUE>CAUTION D NOTE(.WARN,$$TEXT^ZVCMAILR($$TRIM^XLFSTR($P(^DD(221,F,0),U)))_" exceeds its usual range of 1 to "_CAUTION_".")
+ Q
+ ;
+VALIDATE(NODE,ERROR,WARN) ; Installed DENTEC cross-field rules with no I/O or writes.
+ N CAT
+ S CAT=$P(NODE,U,19),ERROR=""
+ I CAT="" D NOTE(.ERROR,"Patient category is missing.")
+ E  D
+ . I CAT<8,CAT'=4,CAT'=5,$P(NODE,U,6)="" D NOTE(.ERROR,"Bed section is missing.")
+ . I $P(NODE,U,6)'="",(CAT>8!(CAT=4)!(CAT=5)) D NOTE(.ERROR,"Bed section must be blank for outpatient, nursing home or domiciliary categories.")
+ . I ($P(NODE,U,27)!$P(NODE,U,44)),(CAT>17!(CAT<9)) D NOTE(.ERROR,"Spot check or pre-authorization requires a Class I-VI patient category.")
+ . I CAT=7!(CAT=8)!(CAT=21)!(CAT=22) D
+ . . I $P(NODE,U,7)="S"!$P(NODE,U,15)!$P(NODE,U,16)!$P(NODE,U,17)!$P(NODE,U,18)!$P(NODE,U,42)!$P(NODE,U,43) D NOTE(.ERROR,"Patient category and type of service code are incompatible.")
+ . I $P(NODE,U,43),$P(NODE,U,7)'="" D NOTE(.ERROR,"Screening or complete examination cannot also be marked as an evaluation.")
+ I ($P(NODE,U,12)'=""!($P(NODE,U,13)'="")),$P(NODE,U,26)'="" D NOTE(.ERROR,"Patient education must be blank when prophylaxis is marked.")
+ I $P(NODE,U,24)'="",$P(NODE,U,25)'="" D NOTE(.WARN,"Both periodontal procedure and root planing quadrants are marked. Verify the values.")
+ I ($P(NODE,U,30)="")'=($P(NODE,U,31)="") D NOTE(.ERROR,"Both fixed partial fields must be marked or both blank.")
+ I $P(NODE,U,39)="" D NOTE(.ERROR,"Dental patient is missing.")
+ I '$P(NODE,U,3) D NOTE(.ERROR,"Dental provider is missing.")
+ E  I $P(NODE,U,14),$E($P(NODE,U,10),1)'<3 D NOTE(.ERROR,"Operating room can only be marked for a staff dentist.")
+ Q ERROR=""
+ ;
+NOTE(TEXT,LINE)
+ S TEXT=$G(TEXT)_$S($G(TEXT)="":"",1:$C(10))_LINE
+ Q
+ ;
+INDEX(ID,OLD,NEW,REL) ; Date-key reconciliation for an already released treatment.
+ N ODATE,DATE,ODAY,DAY,OSTA,STA,OPROV,PROV,RELEASE,OSSN,SSN,ODFN,DFN
+ S ODATE=$P(OLD,U),DATE=$P(NEW,U),ODAY=ODATE\1,DAY=DATE\1
+ S OSTA=$P(OLD,U,40),STA=$P(NEW,U,40),OPROV=$P(OLD,U,10),PROV=$P(NEW,U,10),RELEASE=$P(REL,U,2)
+ S OSSN=$P(OLD,U,2),SSN=$P(NEW,U,2),ODFN=$P(OLD,U,4),DFN=$P(NEW,U,4)
+ I STA=""!(PROV'?4N)!(RELEASE="") Q 0
+ I '$D(^DENT(221,"B",DATE,ID)) Q 0
+ I ODATE'=DATE,$D(^DENT(221,"B",ODATE,ID)) Q 0
+ I '$D(^DENT(221,"C",PROV,ID)) Q 0
+ I OPROV'="",OPROV'=PROV,$D(^DENT(221,"C",OPROV,ID)) Q 0
+ I SSN=""!('$D(^DENT(221,"D",SSN,ID))) Q 0
+ I OSSN'="",OSSN'=SSN,$D(^DENT(221,"D",OSSN,ID)) Q 0
+ I DFN,'$D(^DENT(221,"E",DFN,ID)) Q 0
+ I ODFN,ODFN'=DFN,$D(^DENT(221,"E",ODFN,ID)) Q 0
+ I '$D(^DENT(221,"AG",STA,RELEASE,ID)) Q 0
+ I OSTA'=STA,$D(^DENT(221,"AG",OSTA,RELEASE,ID)) Q 0
+ ; The FileMan date transform removes pending keys, but does not move daily report indexes.
+ I ODAY'=DAY!(OSTA'=STA) K ^DENT(221,"A1",OSTA,ODAY,ID) S ^DENT(221,"A1",STA,DAY,ID)=""
+ I ODAY'=DAY!(OSTA'=STA)!(OPROV'=PROV) D
+ . I OPROV'="" K ^DENT(221,"AC1",OSTA,ODAY,OPROV,ID)
+ . S ^DENT(221,"AC1",STA,DAY,PROV,ID)=""
+ I $D(^DENT(221,"A",STA,DAY,ID))!$D(^DENT(221,"AC",STA,DAY,PROV,ID)) Q 0
+ Q $D(^DENT(221,"A1",STA,DAY,ID))&$D(^DENT(221,"AC1",STA,DAY,PROV,ID))
+ ;
+SAME(LEFT,RIGHT)
+ N P,OK
+ S OK=1
+ F P=1:1:$S($L(LEFT,U)>$L(RIGHT,U):$L(LEFT,U),1:$L(RIGHT,U)) I $P(LEFT,U,P)'=$P(RIGHT,U,P) S OK=0 Q
+ Q OK

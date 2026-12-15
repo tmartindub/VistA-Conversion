@@ -17,6 +17,7 @@ namespace VistaStartup
             "Surgery", "Crown and bridge", "Removable prosthetics"
         };
         private readonly Func<string, string, Task<string>> request;
+        private readonly Func<string, string, Task<string>> editRequest;
         private readonly bool release;
         private string patient = "", plan = "", snapshot = "";
         private string preview = "", approval = "";
@@ -27,10 +28,17 @@ namespace VistaStartup
             InitializeComponent();
         }
 
-        internal VistaDentalTreatmentForm(Func<string, string, Task<string>> request, bool release) : this()
+        internal VistaDentalTreatmentForm(Func<string, string, Task<string>> request, bool release) : this(request, release, null)
+        {
+        }
+
+        internal VistaDentalTreatmentForm(Func<string, string, Task<string>> request, bool release,
+            Func<string, string, Task<string>> editRequest) : this()
         {
             this.request = request ?? throw new ArgumentNullException(nameof(request));
             this.release = release;
+            this.editRequest = editRequest;
+            editTreatment.Visible = release && editRequest != null;
             if (release)
             {
                 Text = "Enable Treatment Re-release";
@@ -110,6 +118,32 @@ namespace VistaStartup
             }
             ClearPlan();
             await Execute("PLANS", id, true);
+        }
+
+        private async void EditTreatment_Click(object sender, EventArgs e)
+        {
+            if (busy || editRequest == null || mode.SelectedIndex != 0 || approval.Length == 0 || preview != ReleaseInput())
+                return;
+
+            using (var editor = new VistaDentalLineEditForm(editRequest, lookup.Text.Trim(), selection.Text.Trim()))
+            {
+                DialogResult result = editor.ShowDialog(this);
+                if (result == DialogResult.Abort)
+                {
+                    DialogResult = DialogResult.Abort;
+                    return;
+                }
+                if (editor.Saved)
+                {
+                    preview = approval = "";
+                    if (!string.IsNullOrEmpty(editor.SavedStation))
+                        lookup.Text = editor.SavedStation;
+                    selection.Text = "#" + editor.RecordId;
+                    await Execute("PREVIEW", ReleaseInput());
+                }
+            }
+            if (!IsDisposed)
+                selection.Focus();
         }
 
         private async void Save_Click(object sender, EventArgs e)
@@ -268,6 +302,7 @@ namespace VistaStartup
             lookup.ReadOnly = selection.ReadOnly = providerSearch.ReadOnly = busy;
             mode.Enabled = find.Enabled = open.Enabled = newPlan.Enabled = providers.Enabled = help.Enabled = close.Enabled = !busy;
             save.Enabled = !busy && (release ? approval.Length > 0 : editing);
+            editTreatment.Enabled = !busy && release && editRequest != null && mode.SelectedIndex == 0 && approval.Length > 0;
             procedures.ReadOnly = planNumber.ReadOnly = rx.ReadOnly = busy || !editing;
         }
 

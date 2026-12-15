@@ -7,7 +7,7 @@ namespace VistaStartup
         private System.Windows.Forms.Label lookupLabel, selectionLabel, planNumberLabel, rxLabel, status, generated;
         private System.Windows.Forms.TextBox lookup, selection, planNumber, rx, output, providerSearch;
         private System.Windows.Forms.ComboBox mode;
-        private System.Windows.Forms.Button find, open, newPlan, providers, help, save, close;
+        private System.Windows.Forms.Button find, open, editTreatment, newPlan, providers, help, save, close;
         private System.Windows.Forms.DataGridView procedures;
         private System.Windows.Forms.DataGridViewTextBoxColumn procedureColumn, countColumn, providerColumn;
 
@@ -32,6 +32,7 @@ namespace VistaStartup
             this.mode = new System.Windows.Forms.ComboBox();
             this.find = new System.Windows.Forms.Button();
             this.open = new System.Windows.Forms.Button();
+            this.editTreatment = new System.Windows.Forms.Button();
             this.newPlan = new System.Windows.Forms.Button();
             this.providers = new System.Windows.Forms.Button();
             this.help = new System.Windows.Forms.Button();
@@ -91,6 +92,7 @@ namespace VistaStartup
             this.mode.SelectedIndexChanged += this.SelectionChanged;
             this.commands.Controls.Add(this.find);
             this.commands.Controls.Add(this.open);
+            this.commands.Controls.Add(this.editTreatment);
             this.commands.Controls.Add(this.newPlan);
             this.commands.Controls.Add(this.help);
             this.commands.Controls.Add(this.save);
@@ -131,6 +133,10 @@ namespace VistaStartup
             this.open.Text = "Open plan";
             this.open.AutoSize = true;
             this.open.Click += this.Open_Click;
+            this.editTreatment.Text = "Edit treatment";
+            this.editTreatment.AutoSize = true;
+            this.editTreatment.Visible = false;
+            this.editTreatment.Click += this.EditTreatment_Click;
             this.newPlan.Text = "New plan";
             this.newPlan.AutoSize = true;
             this.newPlan.Click += this.NewPlan_Click;

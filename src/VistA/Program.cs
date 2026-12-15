@@ -144,7 +144,7 @@ namespace VistaStartup
                                 case "DENTCPM ENTER":
                                     return new VistaDentalTreatmentForm(session.EditDentalAppointment, false);
                                 case "DENTTREATM RE-RELEASE ":
-                                    return new VistaDentalTreatmentForm(session.EnableDentalRerelease, true);
+                                    return new VistaDentalTreatmentForm(session.EnableDentalRerelease, true, session.EditDentalTreatment);
                                 case "DENTCPM PRINT":
                                 case "DENTADM RPT":
                                 case "DENTFEE RPT":

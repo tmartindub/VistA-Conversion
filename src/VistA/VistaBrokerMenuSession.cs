@@ -172,6 +172,10 @@ namespace VistaStartup
             Request(() => CallProcedure("ZVC DENTAL CPM", mode,
                 Convert.ToBase64String(Encoding.UTF8.GetBytes(value))));
 
+        internal Task<string> EditDentalTreatment(string mode, string value) =>
+            Request(() => CallProcedure("ZVC DENTAL LINE EDIT", mode,
+                Convert.ToBase64String(Encoding.UTF8.GetBytes(value))));
+
         internal Task<string> EnableDentalRerelease(string mode, string value) =>
             Request(() => CallProcedure("ZVC DENTAL RERELEASE", mode,
                 Convert.ToBase64String(Encoding.UTF8.GetBytes(value))));

@@ -71,6 +71,12 @@
       <DependentUpon>VistaOptionReportForm.cs</DependentUpon>
     </Compile>
     <Compile Include="VistaMenuNavigation.cs" />
+    <Compile Include="VistaDentalLineEditForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="VistaDentalLineEditForm.Designer.cs">
+      <DependentUpon>VistaDentalLineEditForm.cs</DependentUpon>
+    </Compile>
     <Compile Include="VistaDentalTreatmentForm.cs">
       <SubType>Form</SubType>
     </Compile>
