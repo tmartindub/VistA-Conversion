@@ -248,3 +248,9 @@ Import and compile ZVCPHRD, ZVCHL7, ZVCENGBL, and ZVCENY2K. Update the existing 
 OPTION is required. WIRE carries the UTF-8 Base64 prompt input. AFTER carries the cursor from the previous response. Each returns the existing version 2 report format. Use single-value, active, restricted RPCs with application proxy support disabled. Keep links in the existing workspace context.
 
 Verify these exact nested options from a normal workspace session. Test Pharmacy and Library help and supported filters. Enter ?? in either HL7 detail view, advance one page, and enter a displayed #record to show the installed fields. Test the separate HL7 Version, Message Type, and Protocol Messaging Fields reports. The Protocol option uses the full 29-character selector. Test the Engineering building and equipment report prompts and the three ADT report prompts. A role without the respective Kernel option should receive no report data.
+
+## Native Dental exam report
+
+Import and compile ZVCDENT in TOU. Register ZVC DENTAL EXAMS as a restricted, active, single-value RPC linked to the existing workspace context. Its entry is REPORT^ZVCDENT. The optional literal parameters are WIRE with width 428 and AFTER with width 120. The existing menu option stays in its original Dental branch.
+
+Select **Inpatients Needing Dental Exam Report** under **Dental Reports**, or enter its synonym **3**. TOU without Dental Site Parameter records returns the installed DENTPEX setup message. With configured sites, use the displayed station or record number. The screen renderer calls the installed program's report entries and applies the current patient's visibility checks before displaying results. Verify populated results against authorized test fixtures. The limited role should receive no Dental report data.

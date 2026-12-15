@@ -1,6 +1,6 @@
 # VistA Conversion Log
 
-Last updated December 14, 2026
+Last updated December 15, 2026
 
 This log records how the VistA desktop conversion is being built, what has been verified, and what remains. The development project is on E: and pre-change ZIP backups are on H:. The installed TOU test namespace supplies the menu structure, option definitions, help, and package data.
 
@@ -54,3 +54,11 @@ All 39 automated Kernel menu checks and 12 report and MailMan checks passed. The
 The next inspected read-only Core options are Dietetics Recipe Analysis Status (FHREC13), Dental Type of Service (DENTTYPE), and Pharmacy VA Print Name Report (PSNVAPRINT). The installed Dietetics file has 501 recipes for a populated comparison. The Dental and Pharmacy cases need appropriate fixture records to verify populated output.
 
 HL7 Application and Logical Link editing remains open. The next approval applies to saving the Description field of existing logical links in the TOU test system. Later edit work also needs to reproduce installed validation and active-link behavior for communication settings.
+
+## December 15 native program launch
+
+The conversion target is execution of the installed program after an authorized menu selection. Verification now records the installed entry point, program input, and displayed output.
+
+Inpatients Needing Dental Exam Report (DENTEXM RPT, synonym 3) now calls installed DENTPEX report entries through the signed-in Broker session and shows their output in the desktop. TOU has no configured Dental Site Parameter records. A direct TOU check ran the original program's missing-station branch and captured both native lines. Synthetic column layout, original-device restoration, scratch cleanup, rejected input and cursor, and Limited role denial passed. The populated result needs appropriate test data and an authenticated app test. Patient visibility rules apply, and the screen uses the last four digits of an identifier.
+
+The local list has 2,958 reachable unmapped choices, including 2,506 Core actions. Next work is the shared launcher for existing interactive programs. Broker calls supply structured inputs and results in this version. The older interactive terminal uses a standard separate Kernel sign-in, and the archived console code requires explicit approval to update and reconnect. The installed sign-on transfer was reviewed and was not used. Verification of the shared launcher will include action, routine, edit, inquiry, print, and protocol paths with normal Kernel access and program input and output.

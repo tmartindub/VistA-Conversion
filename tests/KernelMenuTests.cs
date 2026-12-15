@@ -76,6 +76,7 @@ internal static class KernelMenuTests
             OpensMappedReportsOnlyForTheirInstalledOptionType,
             RevalidatesNativeWorkflowJumpBeforeOpening,
             OpensLinkEditFromBothInstalledMenuPaths,
+            OpensInstalledDentalExamReportFromItsMenu,
             ReadsAllPagesInEdgeOrder,
             RejectsMalformedResponse
         };
@@ -973,7 +974,8 @@ internal static class KernelMenuTests
             new { Name = "DG SCHED ADMIT STATS", Type = 'R' },
             new { Name = "ENY2KNULL", Type = 'R' },
             new { Name = "HL PROTOCOL MSG FIELDS REPORT", Type = 'R' },
-            new { Name = "DG BED AVAILABILITY", Type = 'R' }
+            new { Name = "DG BED AVAILABILITY", Type = 'R' },
+            new { Name = "DENTEXM RPT", Type = 'R' }
         };
         foreach (var workflow in cases)
         {
@@ -992,6 +994,26 @@ internal static class KernelMenuTests
             Require(navigation.Select(menu.Choices.Single()).WorkflowOption == null,
                 "A changed option type still opened " + workflow.Name + ".");
         }
+    }
+
+    private static void OpensInstalledDentalExamReportFromItsMenu()
+    {
+        const string overview = "MENU|1|OK|Dental Activity|\r\n"
+            + "ITEM|8|M|8|Dental Reports|OPEN|DENT REPORTS|\r\n";
+        const string reports = "MENU|1|OK|Dental Reports|\r\n"
+            + "ITEM|3|R|3|Inpatients Needing Dental Exam Report|LEGACY|DENTEXM RPT|\r\n";
+        var navigation = new VistaMenuNavigation((group, path, offset) =>
+            group != VistaMenuGroup.Primary || offset != 0 ? Denied :
+            path == "" ? overview : path == "8" ? reports : Denied);
+
+        navigation.OpenGroup(VistaMenuGroup.Primary);
+        var reportMenu = navigation.Submit("8");
+        Require(navigation.Submit("3").WorkflowOption == "DENTEXM RPT",
+            "The installed Dental report synonym did not open its program view.");
+        Require(navigation.Select(reportMenu.Choices.Single()).WorkflowOption == "DENTEXM RPT",
+            "The report tile did not open the same program view.");
+        Require(navigation.Submit("").Title == "Dental Activity",
+            "Blank Enter did not return to the report's parent menu.");
     }
 
     private static void OpensLinkEditFromBothInstalledMenuPaths()

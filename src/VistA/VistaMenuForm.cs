@@ -269,6 +269,7 @@ namespace VistaStartup
                         case "ENPLM20": prompt = "Project number or name"; break;
                         case "ENSPUTL4": prompt = "Enter for all buildings, or enter a name or first name|last name"; break;
                         case "ENY2KNULL": prompt = "Yes to continue when prompted, No to cancel, or ? for help"; break;
+                        case "DENTEXM RPT": prompt = "Dental site or station number, or ? for help"; break;
                         case "ENINVINV": prompt = "Equipment lookup or add |1, |2, |3, |DETAILS or |COMPONENTS"; break;
                         case "ENFS-2162-DISPLAY": prompt = "Local Engineering accident report number or prefix"; break;
                         case "ENEQ-FAILURE": prompt = "Enter ? for scope, dates, threshold, and vendor"; break;
@@ -361,7 +362,8 @@ namespace VistaStartup
                     }
                     ShowNativeOption(inlineReport);
                     inlineReport.BeginView(reportTitle, prompt, (value, after) => readInlineReport(option, value, after),
-                        option == "PSN MED GUIDE", option == "XMQACTIVE" || option == "XMQDISP" || option == "ENY2KNULL");
+                        option == "PSN MED GUIDE", option == "XMQACTIVE" || option == "XMQDISP" || option == "ENY2KNULL"
+                            || option == "DENTEXM RPT");
                 }
                 else if (nextPage.WorkflowOption != null)
                 {
