@@ -141,6 +141,22 @@ namespace VistaStartup
                         {
                             switch (option)
                             {
+                                case "DENTCPM ENTER":
+                                    return new VistaDentalTreatmentForm(session.EditDentalAppointment, false);
+                                case "DENTTREATM RE-RELEASE ":
+                                    return new VistaDentalTreatmentForm(session.EnableDentalRerelease, true);
+                                case "DENTCPM PRINT":
+                                case "DENTADM RPT":
+                                case "DENTFEE RPT":
+                                case "DENT SIT/VIS RPT":
+                                case "DENTTREATCLINIC RPT":
+                                case "DENTTREATPROV RPT":
+                                case "DENTTREATSIT RPT":
+                                case "DENTTREATSITPROV RPT":
+                                case "DENTPROV EDIT":
+                                case "DENTSITE EDIT":
+                                case "DENTSERVICE EDIT":
+                                    return VistaDentalOptionForm.CreateDentalForm(option, session);
                                 case "XMREAD": return new VistaMailReaderForm(session.ListMail, session.ReadMail);
                                 case "XMSEND": return new VistaMailComposeForm(session.FindMailRecipients, session.SendMail);
                                 case "XMBASKLIST":

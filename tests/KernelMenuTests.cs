@@ -78,6 +78,7 @@ internal static class KernelMenuTests
             OpensLinkEditFromBothInstalledMenuPaths,
             OpensInstalledDentalExamReportFromItsMenu,
             OpensInstalledDentalTypeOfServiceReport,
+            OpensNativeDentalBatchFromInstalledMenus,
             ReadsAllPagesInEdgeOrder,
             RejectsMalformedResponse
         };
@@ -1066,6 +1067,116 @@ internal static class KernelMenuTests
         Require(navigation.Submit("^Type of Service Report").WorkflowOption == null,
             "A stale caret result opened the unavailable report.");
     }
+
+    private static void OpensNativeDentalBatchFromInstalledMenus()
+    {
+        const string dental = "5,1";
+        const string reports = "5,1,1,15";
+        const string service = "5,1,1,15,6";
+        const string treatment = "5,1,1,15,6,6";
+        const string management = "5,1,6";
+        var workflows = new[]
+        {
+            new { Parent = reports, Edge = 2, Synonym = "2", Label = "Sittings/Visits Report", Name = "DENT SIT/VIS RPT" },
+            new { Parent = service, Edge = 1, Synonym = "2", Label = "Class I-VI (type 3) Admin Info", Name = "DENTADM RPT" },
+            new { Parent = service, Edge = 7, Synonym = "5", Label = "Applications and Dental Fee (type 5)", Name = "DENTFEE RPT" },
+            new { Parent = treatment, Edge = 1, Synonym = "1", Label = "Provider Summary", Name = "DENTTREATPROV RPT" },
+            new { Parent = treatment, Edge = 2, Synonym = "2", Label = "Sittings by Provider", Name = "DENTTREATSITPROV RPT" },
+            new { Parent = treatment, Edge = 3, Synonym = "3", Label = "Clinic Summary", Name = "DENTTREATCLINIC RPT" },
+            new { Parent = treatment, Edge = 4, Synonym = "4", Label = "Individual Sittings", Name = "DENTTREATSIT RPT" },
+            new { Parent = dental, Edge = 5, Synonym = "3", Label = "Enter/Edit Appt Scheduling Aid (CPM)", Name = "DENTCPM ENTER" },
+            new { Parent = management, Edge = 11, Synonym = "8", Label = "Enable Edit/Re-Release of Treatment Data (Line)", Name = "DENTTREATM RE-RELEASE " },
+
+            new { Parent = dental, Edge = 7, Synonym = "4", Label = "Print Appt Scheduling Aid (CPM)", Name = "DENTCPM PRINT" },
+            new { Parent = management, Edge = 5, Synonym = "1", Label = "Provider Edit", Name = "DENTPROV EDIT" },
+            new { Parent = management, Edge = 1, Synonym = "2", Label = "Site Parameters Edit", Name = "DENTSITE EDIT" },
+            new { Parent = management, Edge = 6, Synonym = "3", Label = "Type of Service Edit", Name = "DENTSERVICE EDIT" }
+        };
+        var menus = new Dictionary<string, string>
+        {
+            [""] = "MENU|1|OK|Systems Manager Menu|\r\nITEM|5|M||Core Applications|OPEN|XUCORE|\r\n",
+            ["5"] = "MENU|1|OK|Core Applications|\r\nITEM|1|M|DENT|Dental|OPEN|DENTMANAGER|\r\n",
+            [dental] = "MENU|1|OK|Dental|\r\nITEM|1|M|1|Dental Activity|OPEN|DENTACTMANAGER|\r\n"
+                + "ITEM|6|M|5|Program Management|OPEN|DENT PROGMAN|\r\n",
+            ["5,1,1"] = "MENU|1|OK|Dental Activity|\r\nITEM|15|M|8|Dental Reports|OPEN|DENT REPORTS|\r\n",
+            [reports] = "MENU|1|OK|Dental Reports|\r\nITEM|6|M|1|Service Reports|OPEN|DENT SERVICE REPORTS|\r\n",
+            [service] = "MENU|1|OK|Service Reports|\r\nITEM|6|M|1|Treatment Data Service Report Menu|OPEN|DENTTREAT RPT|\r\n",
+            [treatment] = "MENU|1|OK|Treatment Data Service Report Menu|\r\n",
+            [management] = "MENU|1|OK|Program Management|\r\n"
+        };
+
+        string Row(int edge, string synonym, string label, string name, string type, string state, string reason)
+        {
+            return "ITEM|" + edge.ToString(CultureInfo.InvariantCulture) + "|" + type + "|" + synonym
+                + "|" + label + "|" + state + "|" + name + "|" + reason + "\r\n";
+        }
+
+        foreach (var item in workflows)
+            menus[item.Parent] += Row(item.Edge, item.Synonym, item.Label, item.Name, "R", "LEGACY", "");
+
+        foreach (var item in workflows)
+        {
+            string originalMenu = menus[item.Parent];
+            string originalRow = Row(item.Edge, item.Synonym, item.Label, item.Name, "R", "LEGACY", "");
+            string pathSoFar = "";
+            var breadcrumbs = new List<string> { "Systems Manager Menu" };
+            foreach (string edge in item.Parent.Split(','))
+            {
+                pathSoFar = pathSoFar == "" ? edge : pathSoFar + "," + edge;
+                breadcrumbs.Add(menus[pathSoFar].Split('|')[3]);
+            }
+            string jump = "JUMP|1|OK|\r\nITEM|P|" + item.Parent + "|"
+                + item.Edge.ToString(CultureInfo.InvariantCulture) + "|R|" + item.Synonym + "|" + item.Label
+                + "|" + item.Name + "|" + string.Join("|", breadcrumbs) + "\r\n";
+            var navigation = new VistaMenuNavigation((group, path, offset) =>
+                group == VistaMenuGroup.Primary && offset == 0 && menus.TryGetValue(path, out string response)
+                    ? response : Denied, search: (query, offset) => jump);
+
+            var menu = navigation.OpenGroup(VistaMenuGroup.Primary);
+            foreach (string edge in item.Parent.Split(','))
+                menu = navigation.Select(menu.Choices.Single(choice => choice.Edge.ToString(CultureInfo.InvariantCulture) == edge));
+
+            Require(navigation.Submit(item.Synonym).WorkflowOption == item.Name,
+                "Installed synonym did not open " + item.Name + ".");
+            Require(navigation.Select(menu.Choices.Single(choice => choice.OptionName == item.Name)).WorkflowOption == item.Name,
+                "Installed choice did not open " + item.Name + ".");
+            navigation.OpenGroup(VistaMenuGroup.Primary);
+            Require(navigation.Submit("^" + item.Label).WorkflowOption == item.Name,
+                "Verified caret lookup did not open " + item.Name + ".");
+
+            menus[item.Parent] = originalMenu.Replace(originalRow,
+                Row(item.Edge, item.Synonym, item.Label, item.Name, "R", "UNAVAILABLE", "OUT_OF_ORDER"));
+            Require(navigation.Submit("^" + item.Label).WorkflowOption == null,
+                "Stale caret lookup opened out-of-order option " + item.Name + ".");
+            menus[item.Parent] = originalMenu.Replace(originalRow,
+                Row(item.Edge, item.Synonym, item.Label, item.Name, "A", "LEGACY", ""));
+            menu = navigation.OpenGroup(VistaMenuGroup.Primary);
+            foreach (string edge in item.Parent.Split(','))
+                menu = navigation.Select(menu.Choices.Single(choice => choice.Edge.ToString(CultureInfo.InvariantCulture) == edge));
+
+            Require(navigation.Submit(item.Synonym).WorkflowOption == null,
+                "Changed option type opened a Dental workflow for " + item.Name + ".");
+
+            if (item.Name.EndsWith(" ", StringComparison.Ordinal))
+            {
+                menus[item.Parent] = originalMenu.Replace(originalRow,
+                    Row(item.Edge, item.Synonym, item.Label, item.Name.TrimEnd(), "R", "LEGACY", ""));
+                Require(navigation.Submit("^" + item.Label).WorkflowOption == null,
+                    "A stale caret lookup opened the re-release option after its formal name changed.");
+                menu = navigation.OpenGroup(VistaMenuGroup.Primary);
+                foreach (string edge in item.Parent.Split(','))
+                    menu = navigation.Select(menu.Choices.Single(choice => choice.Edge.ToString(CultureInfo.InvariantCulture) == edge));
+
+                Require(navigation.Submit(item.Synonym).WorkflowOption == null,
+                    "The re-release alias resolved a changed formal option name.");
+                Require(navigation.Select(menu.Choices.Single(choice => choice.OptionName == item.Name.TrimEnd())).WorkflowOption == null,
+                    "The re-release tile opened after the installed trailing space was removed.");
+            }
+
+            menus[item.Parent] = originalMenu;
+        }
+    }
+
 
     private static void OpensLinkEditFromBothInstalledMenuPaths()
     {

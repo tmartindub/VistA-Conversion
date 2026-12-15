@@ -1,0 +1,196 @@
+ROUTINE ZVCDWORK [Type=MAC]
+ZVCDWORK ; Dental Program Management reference-file editors
+ Q
+ ;
+EDIT(REPLY,OPTION,MODE,WIRE) ; RPC ZVC DENTAL EDIT
+ N U,DT,FILE,ENTRY,ROOT,MODEIN,STATE,BODY,INPUT,EX
+ S U="^",DT=$$DT^XLFDT(),REPLY="DENTEDIT|1|NO_ACCESS|"
+ S OPTION=$G(OPTION),MODEIN=$G(MODE),WIRE=$G(WIRE)
+ S FILE=$S(OPTION="DENTSERVICE EDIT":220.3,OPTION="DENTPROV EDIT":220.5,OPTION="DENTSITE EDIT":225,1:0)
+ Q:'FILE
+ S ENTRY=$S(FILE=220.3:"TSE^DENTE2",FILE=220.5:"PROV^DENTE3",1:"SITE^DENTE0")
+ Q:'$$AUTHORIZED^ZVCDIET(OPTION,ENTRY)
+ S ROOT=$S(FILE=220.3:"^DIC(220.3)",FILE=220.5:"^DENT(220.5)",1:"^DENT(225)")
+ Q:'$$DEFINITION(FILE,ROOT)
+ Q:'$$VISIBLE^ZVCFDICT(FILE)
+ S STATE="INVALID",BODY="Enter a valid Dental editor request.",INPUT=""
+ I WIRE'="",'$$DECODE^ZVCPAT(WIRE,.INPUT) G RETURN
+ S INPUT=$REPLACE(INPUT,$C(13,10),$C(10))
+ TRY {
+  I MODEIN="FIND" D FIND(FILE,ROOT,INPUT,.BODY,.STATE)
+  I MODEIN="OPEN" D OPEN(FILE,ROOT,INPUT,.BODY,.STATE)
+  I MODEIN="SAVE"!(MODEIN="ADD") D SAVE(FILE,ROOT,MODEIN,INPUT,.BODY,.STATE)
+ } CATCH EX {
+  S STATE="ERROR",BODY="The Dental editor could not complete this request."
+ }
+RETURN S REPLY="DENTEDIT|1|"_STATE_"|"_$$ENCODE^ZVCPAT(BODY)
+ Q
+ ;
+DEFINITION(FILE,ROOT)
+ N EXPECT,FIELD,NODE
+ I $G(^DIC(FILE,0,"GL"))'=($E(ROOT,1,$L(ROOT)-1)_",") Q 0
+ I '$$FILEOK^ZVCFMREP(FILE)!$D(^DD(FILE,0,"DI")) Q 0
+ I FILE=220.3 S EXPECT(.01)="NAME^RF^^0;1",EXPECT(1)="CTV^NJ6,2^^0;2",EXPECT(2)="$VALUE^NJ9,2^^0;3"
+ I FILE=220.5 S EXPECT(.01)="NAME^RP200'^VA(200,^0;1",EXPECT(1)="DENTAL PROVIDER NUMBER^FX^^0;2",EXPECT(2)="STATUS^S^1:INACTIVE;^0;3"
+ I FILE=225 S EXPECT(.01)="STATION.DIVISION^RFX^^0;1",EXPECT(1)="CARD READER DEVICE^RFX^^0;2",EXPECT(2)="TRANSMIT DATA VIA VADATS?^RS^Y:YES;N:NO;^0;3"
+ S FIELD=.001
+ F  S FIELD=$O(EXPECT(FIELD)) Q:'FIELD  D  Q:NODE'=EXPECT(FIELD)
+ . S NODE=$P($G(^DD(FILE,FIELD,0)),U,1,4)
+ . I $D(^DD(FILE,FIELD,"DEL"))!$D(^DD(FILE,FIELD,2))!$D(^DD(FILE,FIELD,12))!$D(^DD(FILE,FIELD,12.1)) S NODE="" Q
+ . I '$$FIELDOK(FILE,FIELD,8) S NODE=""
+ Q 'FIELD
+ ;
+FIELDOK(FILE,FIELD,ACCESS)
+ N CODES
+ S CODES=$G(^DD(FILE,FIELD,ACCESS))
+ Q (CODES="")!(DUZ(0)="@")!$$INTERSECT(DUZ(0),CODES)
+ ;
+INTERSECT(HAVE,NEED)
+ N I,MATCH
+ S MATCH=0 F I=1:1:$L(NEED) I HAVE[$E(NEED,I) S MATCH=1 Q
+ Q MATCH
+ ;
+FIND(FILE,ROOT,INPUT,BODY,STATE)
+ N ID,TEXT,RESULT,ERR,ROW,COUNT
+ I '$$TEXTOK(INPUT,60) Q
+ S INPUT=$$TRIM^XLFSTR(INPUT)
+ I INPUT="?" D HELP(FILE,.BODY,.STATE) Q
+ I $E(INPUT)="#" D  Q
+ . S ID=$E(INPUT,2,99)
+ . I '$$IEN(ID)!('$D(@ROOT@(ID,0))) S STATE="NOT_FOUND",BODY="No Dental record matches that number." Q
+ . S TEXT=$$GET1^DIQ(FILE,ID_",",.01,"E",,"ERR")
+ . I $D(ERR)!('$$TEXTOK(TEXT,75))!(TEXT="") S STATE="ERROR",BODY="FileMan could not read the Dental entry." Q
+ . S BODY=ID_$C(9)_TEXT,STATE="OK"
+ I INPUT=""!(INPUT="??") D LIST^DIC(FILE,"","@;.01","",50,"","","B","","","RESULT","ERR")
+ E  D FIND^DIC(FILE,"","@;.01","",50,INPUT,"B","","","RESULT","ERR")
+ I $D(ERR) S STATE="ERROR",BODY="FileMan could not look up Dental records." Q
+ S COUNT=+$G(RESULT("DILIST",0))
+ I 'COUNT S STATE="NOT_FOUND",BODY="No matching Dental records." Q
+ S STATE="OK",BODY=""
+ F ROW=1:1:COUNT D  Q:STATE'="OK"
+ . S ID=$G(RESULT("DILIST",2,ROW)),TEXT=$G(RESULT("DILIST","ID",ROW,.01))
+ . I '$$IEN(ID)!('$$TEXTOK(TEXT,75))!(TEXT="") S STATE="ERROR",BODY="FileMan returned an invalid Dental entry." Q
+ . S BODY=BODY_$S(ROW>1:$C(10),1:"")_ID_$C(9)_TEXT
+ Q
+ ;
+OPEN(FILE,ROOT,ID,BODY,STATE)
+ N N0,TOKEN,VALUES,ERR,FIELD,FIELDVAL,DATA
+ I '$$IEN(ID) Q
+ I '$D(@ROOT@(ID,0)) S STATE="NOT_FOUND",BODY="That Dental record no longer exists." Q
+ S N0=$G(@ROOT@(ID,0)),TOKEN=$$STAMP(FILE,ID,N0)
+ D GETS^DIQ(FILE,ID_",",".01;1;2","E","VALUES","ERR")
+ I $D(ERR)!('$D(VALUES(FILE,ID_","))) S STATE="ERROR",BODY="FileMan could not read the Dental entry." Q
+ S DATA=ID_$C(10)_TOKEN
+ F FIELD=.01,1,2 D  Q:STATE="ERROR"
+ . S FIELDVAL=$G(VALUES(FILE,ID_",",FIELD,"E"))
+ . I '$$TEXTOK(FIELDVAL,75) S STATE="ERROR",BODY="A Dental field contains unsupported text." Q
+ . S DATA=DATA_$C(10)_FIELDVAL
+ I STATE="ERROR" Q
+ I N0'=$G(@ROOT@(ID,0)) S STATE="CONFLICT",BODY="That Dental record changed. Select it again." Q
+ S BODY=DATA,STATE="OK"
+ Q
+ ;
+SAVE(FILE,ROOT,MODE,INPUT,BODY,STATE)
+ N ADD,ID,TOKEN,POS,VALS,FIELD,EX
+ S ADD=MODE="ADD"
+ I ADD,FILE=220.3 S STATE="NO_ACCESS",BODY="The installed Type of Service option edits existing codes only." Q
+ I '$$FILEACCESS(FILE,"WR") S STATE="NO_ACCESS",BODY="FileMan does not allow writing this Dental file." Q
+ I ADD,'$$FILEACCESS(FILE,"LAYGO") S STATE="NO_ACCESS",BODY="FileMan does not allow adding to this Dental file." Q
+ F FIELD=.01,1,2 I (FIELD'=.01)!(ADD)!(FILE'=220.5) I '$$FIELDOK(FILE,FIELD,9) S STATE="NO_ACCESS",BODY="FileMan does not allow writing these Dental fields." Q
+ Q:STATE="NO_ACCESS"
+ I $L(INPUT,$C(10))'=$S(ADD:3,1:5) Q
+ S ID=$S(ADD:"",1:$P(INPUT,$C(10))),TOKEN=$S(ADD:"",1:$P(INPUT,$C(10),2)),POS=$S(ADD:1,1:3)
+ I 'ADD,('$$IEN(ID)!(TOKEN="")) Q
+ S VALS(.01)=$P(INPUT,$C(10),POS),VALS(1)=$P(INPUT,$C(10),POS+1),VALS(2)=$P(INPUT,$C(10),POS+2)
+ F FIELD=.01,1,2 I '$$TEXTOK(VALS(FIELD),75) S STATE="BAD_TEXT" Q
+ I STATE="BAD_TEXT" S STATE="INVALID",BODY="A Dental field contains unsupported text." Q
+ ; A file-root lock also serializes new station and provider numbers.
+ I $TLEVEL S STATE="ERROR",BODY="The Dental editor cannot run inside another transaction." Q
+ L +@ROOT:1
+ E  S STATE="LOCKED",BODY="Another user is editing this Dental file. Try again." Q
+ TRY {
+  D FILE(FILE,ROOT,ADD,.ID,TOKEN,.VALS,.BODY,.STATE)
+ } CATCH EX {
+  I $TLEVEL TROLLBACK 1
+  S STATE="ERROR",BODY="FileMan could not save this Dental entry."
+ }
+ L -@ROOT
+ Q
+ ;
+FILE(FILE,ROOT,ADD,ID,TOKEN,VALS,BODY,STATE)
+ N N0,ERR,FDA,FIELD,VALUE,VALID,DEVICE,NAME,REF,OUT,SEEN
+ S STATE="INVALID"
+ I 'ADD,'$D(@ROOT@(ID,0)) S STATE="NOT_FOUND",BODY="That Dental record no longer exists." Q
+ S N0=$G(@ROOT@(ID,0))
+ I 'ADD,TOKEN'=$$STAMP(FILE,ID,N0) S STATE="CONFLICT",BODY="That Dental record changed. Select it again before saving." Q
+ I FILE=225 D  Q:STATE="NO_ACCESS"!(DEVICE="")
+ . S DEVICE=""
+ . I '$$VISIBLE^ZVCFDICT(3.5) S STATE="NO_ACCESS",BODY="FileMan does not allow lookup of the card reader device." Q
+ . S DEVICE=$$LOOKUP(3.5,VALS(1),"B")
+ . I DEVICE="" S BODY="Enter an existing card reader device's exact name or #ID." Q
+ . S VALS(1)=DEVICE
+ I FILE=220.5,ADD D  Q:STATE="NO_ACCESS"!(NAME="")
+ . S NAME=""
+ . I '$$VISIBLE^ZVCFDICT(200) S STATE="NO_ACCESS",BODY="FileMan does not allow lookup of the provider." Q
+ . S NAME=$$LOOKUP(200,VALS(.01),"B")
+ . I NAME="" S BODY="Enter an existing New Person's exact name or #ID." Q
+ . S VALS(.01)=NAME
+ S REF=$S(ADD:"+1,",1:ID_",")
+ F FIELD=.01,1,2 D  Q:$D(VALID)#2
+ . I FIELD=.01,FILE=220.5,'ADD Q
+ . S VALUE=VALS(FIELD)
+ . I FIELD=.01,(VALUE=""!(VALUE="@")) S VALID=0,BODY="A Dental name or station number is required." Q
+ . I FILE=220.5,FIELD=1,VALUE=$P(N0,U,2) Q
+ . I FILE=220.5,FIELD=1,VALUE'="",$O(^DENT(220.5,"C",VALUE,0)) S VALID=0,BODY="That provider number is already in use." Q
+ . I FILE=220.5,FIELD=2,VALUE'="" S VALUE=$$UP^XLFSTR(VALUE) I VALUE="I"!(VALUE="1") S VALUE="INACTIVE"
+ . I FILE=225,FIELD=1 S OUT=VALUE
+ . E  D  Q:$D(VALID)#2
+ . . I FILE=220.5,ADD,FIELD=.01 S OUT=+VALUE Q  ; Existing New Person, already resolved.
+ . . K ERR,OUT D VAL^DIE(FILE,$S(ADD:"",1:REF),FIELD,"",$S(VALUE="":"@",1:VALUE),.OUT,"","ERR")
+ . . I $D(ERR)!($G(OUT)=U) S VALID=0,BODY=$P($G(^DD(FILE,FIELD,0)),U)_" did not pass FileMan validation."
+ . I ADD,OUT="" Q
+ . S FDA(FILE,REF,FIELD)=$S(OUT="":"@",1:OUT)
+ I $D(VALID)#2 Q
+ I $D(FDA(FILE,REF,.01)),(ADD!(FILE=225)),FDA(FILE,REF,.01)'=$P(N0,U),$O(@ROOT@("B",$E(FDA(FILE,REF,.01),1,30),0)) S STATE="CONFLICT",BODY="That Dental entry already exists. Select it from the lookup." Q
+ I '$D(FDA) D OPEN(FILE,ROOT,ID,.BODY,.STATE) Q
+ K ERR
+ TSTART
+ I ADD D UPDATE^DIE("","FDA","SEEN","ERR") S ID=+$G(SEEN(1))
+ E  D FILE^DIE("","FDA","ERR")
+ I $D(ERR)!('$$IEN(ID)) TROLLBACK 1 S STATE="INVALID",BODY="FileMan did not save the Dental entry." Q
+ D OPEN(FILE,ROOT,ID,.BODY,.STATE)
+ I STATE'="OK" TROLLBACK 1 Q
+ TCOMMIT
+ Q
+ ;
+LOOKUP(FILE,QUERY,INDEX)
+ N ID,ERR,VALUE
+ I QUERY="" Q ""
+ I $E(QUERY)="#" S ID=$E(QUERY,2,99) I '$$IEN(ID) Q ""
+ I $E(QUERY)'="#" S ID=$$FIND1^DIC(FILE,"","X",QUERY,INDEX,"","ERR")
+ I $D(ERR)!('$$IEN(ID)) Q ""
+ S VALUE=$$GET1^DIQ(FILE,ID_",",.01,"E",,"ERR")
+ I VALUE=""!$D(ERR)!('$$TEXTOK(VALUE,75)) Q ""
+ Q $S(FILE=200:ID,1:VALUE)
+ ;
+HELP(FILE,BODY,STATE)
+ S BODY="Enter a name prefix or an exact #record number. Enter ?? for a list."_ $C(10)
+ I FILE=220.3 S BODY=BODY_"Select an existing Type of Service record. Enter a service name, composite time value, and dollar value."
+ I FILE=220.5 S BODY=BODY_"Select an existing Dental provider, or use Add and enter an existing New Person's exact name or #ID. Enter I to mark inactive, or clear Status to reactivate."
+ I FILE=225 S BODY=BODY_"Select a Dental site, or use Add. Enter a 3-digit station with an optional 2-character suffix, the exact card reader device name or #ID, and YES or NO for VADATS."
+ S STATE="HELP"
+ Q
+ ;
+FILEACCESS(DIFILE,DIAC)
+ N %,A1
+ S %=0 D ^DIAC
+ Q %=1
+ ;
+IEN(ID)
+ Q (ID?1.10N)&($E(ID)'="0")&(ID>0)
+ ;
+TEXTOK(VALUE,LENGTH)
+ Q ($L(VALUE)'>LENGTH)&(VALUE'?.E1C.E)&(VALUE'["^")&(VALUE'["|")
+ ;
+STAMP(FILE,ID,NODE)
+ Q $SYSTEM.Encryption.Base64Encode($SYSTEM.Encryption.SHAHash(256,FILE_U_ID_U_DUZ_U_$J_U_NODE),1)

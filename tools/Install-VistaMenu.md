@@ -288,3 +288,22 @@ The first TOU installation check verified that the installed report found no cat
 For report rollback, remove the new RPC association from `ZVC VISTA WORKSPACE`, then remove the new RPC entry and project routine after checking for dependents. Restore the preceding desktop release from the project backup.
 
 Embedded terminals are prohibited in the desktop conversion. On a machine that received the retired pilot, restore its pre-change project routine from the scoped TOU backup, mark `ZVC TERMINAL REQUEST` inactive in field #.06 of REMOTE PROCEDURE (#8994), and restore the retirement message in field #2 of OPTION (#19) for `ZVC TERMINAL HANDOFF`. Restore the existing RPC's NAME literal to width 80. Use FileMan for record changes so the menu cross-references update.
+
+## Native Dental package workflows
+
+Install and compile the project routines in TOU. Create these restricted, active, single-value RPCs at version 1 with word wrap and application proxy disabled. Add the RPCs only to the existing ZVC VISTA WORKSPACE context through OPTION field #320. The size values below are maximum literal lengths.
+
+| Remote procedure | Entry point | Literal parameters in order |
+| --- | --- | --- |
+| ZVC DENTAL READ REPORT | REPORT^ZVCDRPT | OPTION 30 required, WIRE 428 optional, AFTER 120 optional |
+| ZVC DENTAL EDIT | EDIT^ZVCDWORK | OPTION 30 required, MODE 8 required, WIRE 428 optional |
+| ZVC DENTAL CPM | CPM^ZVCDCPM | MODE 8 required, WIRE 428 optional |
+| ZVC DENTAL RERELEASE | EXEC^ZVCDRLS | MODE 12 required, WIRE 428 optional |
+
+Build and deploy the native x86 Release executable. Use the same Broker, Kernel option names, and FileMan definitions as the installed TOU package. The formal re-release option ends with an ASCII space. Preserve this value in the Kernel menu response and authorization check.
+
+For CPM Appointment Entry, find an authorized patient, open an existing plan or choose New plan, and complete the counts and provider selections required by the installed template. Use Save to apply the changes. FileMan sets the date generated to today. An affirmative Rx Needed value displays the native reminder. Check supported catalog lookups, mismatched or inactive providers, existing and new plan saves, and concurrent updates on authorized fixtures.
+
+For Treatment Re-release, select a station and preview either one released treatment or all eligible treatments on an exact release date. Confirm Enable re-release to return the selection to pending. Verify the release fields and indexes and the restoration of pending indexes. The original optional editor for treatment fields still needs its provider-specific FileMan templates and validations implemented. The native action enables later re-release and does not send data.
+
+Use the [Dental coverage guide](../docs/Dental%20Option%20Coverage.md) for the exact menu routes and testing status. For rollback, remove the applicable workspace associations, scoped RPC definitions, and project routines after checking for dependents. Restore the matching prior desktop release from the verified backup. Preserve intended operator updates made through FileMan.

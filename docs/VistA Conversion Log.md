@@ -76,3 +76,17 @@ The x86 WinForms test used the actual menu and report controls with a simulated 
 The adapter uses the installed FileMan sort and field retrieval APIs to reproduce the report for the C# view. TOU verified the report heading and empty result, and the RPC rejected an unauthenticated request. An authenticated desktop test and comparison against populated records are pending.
 
 See [Install the VistA menu browsing interface](../tools/Install-VistaMenu.md) to reproduce the changes on another TOU test installation.
+
+## December 15 Dental package deployment
+
+The Dental inventory covers 57 installed options, including 10 menus and 47 program entries. Sixteen program entries are reachable in the broader test role. Each now opens a native desktop workflow. The 31 other program entries remain subject to Kernel restrictions or retired menu paths.
+
+Eight reports and three reference editors were deployed as one release. Type of Service Report was verified in a live Broker session. Enter displayed the expected empty report, the question-mark prompt displayed help, and Esc returned focus to the Dental Reports option box. The compiled package report bindings and editor definitions matched the installed TOU options and FileMan definitions. The report and edit RPCs denied unsigned access. The populated report and editor save checks are pending.
+
+The follow-up release adds CPM Appointment Entry and Treatment Re-release. CPM uses the authorized patient and active Dental provider lookups and the installed FileMan rules for the appointment multiple. It uses explicit Save, preserves the stored plan number and the procedure counts and providers, sets the generated date on save, and displays the Rx reminder when applicable.
+
+Treatment Re-release previews an individual record or an exact release-date group. The confirmed operation returns the selection to pending through FileMan after permission, record, and snapshot checks. The routine verifies the release and pending indexes before committing. The original optional in-place treatment editor remains outstanding. It uses provider-specific templates and native validations that can change links and indexes.
+
+Both final routines compiled in TOU, denied unsigned writes, and were deployed through the existing Broker workspace. The 42 Kernel menu tests, 12 MailMan tests, and 21 isolated form assertions passed. TOU has no Dental patients, providers, treatment rows, or site records for populated appointment save and re-release verification. No application data was changed during these deployment checks.
+
+Use the [Dental option coverage guide](Dental%20Option%20Coverage.md) for the option-level status and the [installation guide](../tools/Install-VistaMenu.md) to reproduce the deployment on another machine.

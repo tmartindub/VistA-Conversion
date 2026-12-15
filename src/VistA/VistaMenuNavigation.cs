@@ -216,6 +216,22 @@ namespace VistaStartup
                     return Page("", endsSession: true);
                 switch (choice.OptionName)
                 {
+                    case "DENTCPM ENTER":
+                    case "DENTTREATM RE-RELEASE ":
+                    case "DENTCPM PRINT":
+                    case "DENTADM RPT":
+                    case "DENTFEE RPT":
+                    case "DENT SIT/VIS RPT":
+                    case "DENTTREATCLINIC RPT":
+                    case "DENTTREATPROV RPT":
+                    case "DENTTREATSIT RPT":
+                    case "DENTTREATSITPROV RPT":
+                    case "DENTPROV EDIT":
+                    case "DENTSITE EDIT":
+                    case "DENTSERVICE EDIT":
+                        if (choice.OptionType == 'R')
+                            return Page("", shownChoices, showsMatches, workflowOption: choice.OptionName);
+                        break;
                     case "XMREAD":
                     case "XMSEND":
                     case "XMBASKLIST":

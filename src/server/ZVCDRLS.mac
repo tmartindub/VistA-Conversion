@@ -1,0 +1,259 @@
+ROUTINE ZVCDRLS [Type=MAC]
+ZVCDRLS ; Dental treatment release state through the authenticated desktop
+ Q
+ ;
+EXEC(REPLY,MODE,WIRE) ; ZVC DENTAL RERELEASE
+ N U,DT,QUERY,STATION,KIND,SELECTOR,TOKEN,STATE,BODY,SNAPSHOT,ROWS,COUNT,EX
+ S U="^",DT=$$DT^XLFDT(),REPLY="DENTREL|1|NO_ACCESS||",TOKEN=""
+ Q:'$$ACCESS($G(MODE)="COMMIT")
+ S QUERY="",STATE="INVALID",BODY="Enter a valid Dental re-release request.",MODE=$G(MODE)
+ I $G(WIRE)'="",'$$DECODE^ZVCPAT(WIRE,.QUERY) G RETURN
+ S QUERY=$REPLACE(QUERY,$C(13,10),$C(10))
+ I $TR(QUERY,$C(10))?.E1C.E!(QUERY[U)!($L(QUERY)>240) G RETURN
+ TRY {
+  I MODE="FIND" D FIND
+  I MODE="PREVIEW"!(MODE="COMMIT") D ACTION
+ } CATCH EX {
+  S TOKEN="",STATE="ERROR",BODY="The Dental request could not be completed."
+ }
+RETURN S REPLY="DENTREL|1|"_STATE_"|"_TOKEN_"|"_$$ENCODE^ZVCPAT(BODY)
+ Q
+ ;
+ACCESS(WRITE)
+ N FIELD
+ I '$$AUTHORIZED^ZVCDIET("DENTTREATM RE-RELEASE"_$C(32),"TDRR^DENTE2") Q 0
+ I '$$READ^ZVCDRPT(221,"^DENT(221,")!('$$READ^ZVCDRPT(225,"^DENT(225,")) Q 0
+ I '$$VISIBLE^ZVCFDICT(2) Q 0
+ I '$$DEFINITION() Q 0
+ F FIELD=.01,.3,.4,1,2,60,61 I '$$FIELDOK^ZVCDWORK(221,FIELD,8) Q
+ I FIELD'=61!('$$FIELDOK^ZVCDWORK(221,61,8)) Q 0
+ I WRITE D  Q FIELD=1
+ . S FIELD=0
+ . I '$$FILEACCESS^ZVCDWORK(221,"WR") Q
+ . I '$$FIELDOK^ZVCDWORK(221,60,9)!('$$FIELDOK^ZVCDWORK(221,61,9)) Q
+ . S FIELD=1
+ Q 1
+ ;
+DEFINITION()
+ I $P($G(^DD(221,60,0)),U,1,4)'="RELEASED BY^P200'^VA(200,^.1;1" Q 0
+ I $P($G(^DD(221,61,0)),U,1,4)'="DATE RELEASED^D^^.1;2" Q 0
+ I '$D(^DD(221,60,1,1,2))!('$D(^DD(221,61,1,1,2))) Q 0
+ I $P($G(^DD(221,.01,0)),U,4)'="0;1"!($P($G(^DD(221,.3,0)),U,4)'="0;40") Q 0
+ I $P($G(^DD(221,.4,0)),U,4)'="0;10"!($P($G(^DD(221,1,0)),U,4)'="0;2") Q 0
+ Q $P($G(^DD(221,2,0)),U,4)="0;39"
+ ;
+FIND
+ N ID,DATE,ROW,SEEN,MATCHES,SCAN
+ I $L(QUERY,$C(10))>1 Q
+ S QUERY=$$TRIM^XLFSTR(QUERY)
+ I QUERY="?" S STATE="OK",BODY="Choose a Dental station, then select a released treatment record or an exact release date. Preview the selection before enabling it for re-release." Q
+ I '+$O(^DENT(225,0)) D NOSETUP Q
+ I QUERY=""!(QUERY="??") D  Q
+ . S STATE="OK",BODY="Dental stations",ID=0,SEEN=0
+ . F  S ID=$O(^DENT(225,ID)) Q:ID'>0!(SEEN=55)  D
+ . . S STATION=$P($G(^DENT(225,ID,0)),U)
+ . . I STATION?3N!(STATION?3N2AN) S BODY=BODY_$C(10)_"#"_ID_"  "_STATION,SEEN=SEEN+1
+ I '$$STATION(QUERY,.STATION) S STATE="NOT_FOUND",BODY="No Dental station matches the selection." Q
+ S BODY="Released dates and treatment records for station "_STATION,STATE="OK",DATE="",(MATCHES,SCAN)=0
+ F  S DATE=$O(^DENT(221,"AG",STATION,DATE),-1) Q:DATE=""!(MATCHES=45)!(SCAN=3000)  D
+ . S ID=""
+ . F  S ID=$O(^DENT(221,"AG",STATION,DATE,ID)) Q:ID=""!(MATCHES=45)!(SCAN=3000)  D
+ . . S SCAN=SCAN+1
+ . . I '$$RECORD(ID,STATION,DATE,.ROW) Q
+ . . S MATCHES=MATCHES+1
+ . . S BODY=BODY_$C(10)_$$ISODATE(DATE)_"   #"_ID_"   Treatment "_$$FMTE^XLFDT(+$P(ROW,U,1),5)
+ I 'MATCHES S BODY=BODY_$C(10)_"There is no released data to enable for this station."
+ I MATCHES=45!(SCAN=3000) S BODY=BODY_$C(10)_"Showing the most recent matching records. Enter an exact release date or treatment record to preview it."
+ Q
+ ;
+ACTION
+ N PROVIDED
+ I $L(QUERY,$C(10))'=$S(MODE="COMMIT":5,1:3) Q
+ I '+$O(^DENT(225,0)) D NOSETUP Q
+ I '$$STATION($P(QUERY,$C(10)),.STATION) S STATE="NOT_FOUND",BODY="No Dental station matches the selection." Q
+ S KIND=$P(QUERY,$C(10),2),SELECTOR=$$TRIM^XLFSTR($P(QUERY,$C(10),3))
+ I KIND="DATE" D  Q:'SELECTOR
+ . S SELECTOR=$$DATE(SELECTOR)
+ I KIND="RECORD" D  Q:SELECTOR=""
+ . I $E(SELECTOR)="#" D  Q
+ . . S SELECTOR=$E(SELECTOR,2,99)
+ . . I '$$IEN(SELECTOR) S SELECTOR=""
+ . S SELECTOR=$$TREATDATE(SELECTOR)
+ I KIND'="DATE",KIND'="RECORD" Q
+ I MODE="PREVIEW" D  Q
+ . D SELECT
+ . I STATE'="OK" Q
+ . S TOKEN=$$TOKEN()
+ . D PREVIEW
+ S PROVIDED=$P(QUERY,$C(10),4)
+ I $P(QUERY,$C(10),5)'="ENABLE"!($L(PROVIDED)'=44) Q
+ D SELECT
+ I STATE'="OK" Q
+ I PROVIDED'=$$TOKEN() S STATE="STALE",BODY="This selection changed or the session ended. Preview it again." Q
+ D ENABLE(PROVIDED)
+ Q
+ ;
+STATION(QUERY,STATION)
+ N ID
+ S QUERY=$$UP^XLFSTR($$TRIM^XLFSTR(QUERY)),STATION=""
+ I QUERY="" D  Q:QUERY="" 0
+ . S ID=+$O(^DENT(225,0))
+ . I ID,$O(^DENT(225,ID))'>0 S QUERY="#"_ID
+ I QUERY?1"#"1.10N S ID=+$E(QUERY,2,99)
+ E  S ID=+$O(^DENT(225,"B",QUERY,0)) I $O(^DENT(225,"B",QUERY,ID)) Q 0
+ I ID'>0 Q 0
+ S STATION=$P($G(^DENT(225,ID,0)),U)
+ I $E(QUERY)'="#",STATION'=QUERY Q 0
+ Q (STATION?3N)!(STATION?3N2AN)
+ ;
+DATE(VALUE)
+ N X,Y,%DT
+ S X=VALUE
+ I X'?4N1"-"2N1"-"2N Q 0
+ S %DT="X" D ^%DT
+ Q $S(Y>0:+Y,1:0)
+ ;
+TREATDATE(VALUE)
+ N X,Y,%DT
+ S X=VALUE
+ I $L(X)>40!(X="") Q ""
+ S %DT="TX" D ^%DT
+ Q $S(Y>0:"DATE:"_Y,1:"")
+ ;
+ISODATE(VALUE)
+ Q (1700+$E(VALUE,1,3))_"-"_$E(VALUE,4,5)_"-"_$E(VALUE,6,7)
+ ;
+IEN(VALUE)
+ Q (VALUE>0)&(VALUE=+VALUE)&((VALUE?1.8N)!(VALUE?1.8N1"."1.6N))
+ ;
+NOSETUP
+ S STATE="NOT_FOUND",BODY="Stations have not been entered in the Dental Site Parameter file."_$C(10)_"You must enter a station before you can use this option"
+ Q
+ ;
+SELECT
+ N ID,ROW,FOUND,DATE,SCAN,TREATDAY
+ K ROWS
+ S COUNT=0,SNAPSHOT="",STATE="OK",BODY=""
+ I KIND="DATE" D  Q
+ . S ID=""
+ . F  S ID=$O(^DENT(221,"AG",STATION,SELECTOR,ID)) Q:ID=""!(STATE'="OK")  D
+ . . I '$$RECORD(ID,STATION,SELECTOR,.ROW) S STATE="NO_ACCESS",BODY="One or more released records are unavailable. Preview an individual record instead." Q
+ . . D ADDROW
+ . I STATE="OK",'COUNT D EMPTY
+ I SELECTOR["DATE:" D  Q
+ . S TREATDAY=$P(SELECTOR,":",2),DATE=TREATDAY-.000001,(FOUND,SCAN)=0
+ . F  S DATE=$O(^DENT(221,"B",DATE)) Q:DATE=""!(DATE\1'=TREATDAY\1)!(STATE'="OK")  D
+ . . I TREATDAY#1,DATE'=TREATDAY Q
+ . . S ID=""
+ . . F  S ID=$O(^DENT(221,"B",DATE,ID)) Q:ID=""!(STATE'="OK")  D
+ . . . S SCAN=SCAN+1 I SCAN>2048 S STATE="TOO_LARGE",BODY="Enter an exact treatment record number." Q
+ . . . I '$$RECORD(ID,STATION,"",.ROW) Q
+ . . . I +$P(ROW,U)'=DATE Q
+ . . . S FOUND=FOUND+1
+ . . . I FOUND>1 S STATE="AMBIGUOUS",BODY="More than one released treatment matches. Enter an exact #record number." Q
+ . . . D ADDROW
+ . I STATE="OK",'COUNT D EMPTY
+ S ID=SELECTOR
+ I '$$RECORD(ID,STATION,"",.ROW) D EMPTY Q
+ D ADDROW
+ Q
+ ;
+ADDROW
+ I COUNT=64 S STATE="TOO_LARGE",BODY="This release date contains too many records for one request. Select individual treatments." Q
+ S COUNT=COUNT+1,ROWS(ID)=ROW
+ S SNAPSHOT=SNAPSHOT_U_ID_U_$P(ROW,U,4)
+ Q
+ ;
+EMPTY
+ S STATE="NOT_FOUND",BODY="No available released Dental treatment matches the selection."
+ Q
+ ;
+RECORD(ID,STATION,RELEASE,ROW)
+ N NODE,REL,STAMP,DAY,PROVIDER,PATIENT,SSN,DFN
+ S ROW=""
+ I '$$IEN(ID) Q 0
+ S NODE=$G(^DENT(221,ID,0)),REL=$G(^DENT(221,ID,.1))
+ I NODE=""!(+$P(REL,U)'>0)!($P(NODE,U,40)'=STATION)!($P(REL,U,3,99)'="") Q 0
+ S RELEASE=$S(RELEASE="":$P(REL,U,2),1:RELEASE)
+ I RELEASE'=$P(REL,U,2) Q 0
+ I RELEASE'?7N,RELEASE'?7N1"."1.6N Q 0
+ I '$D(^DENT(221,"AG",STATION,RELEASE,ID)) Q 0
+ S STAMP=$P(NODE,U),PROVIDER=$P(NODE,U,10)
+ I STAMP'?7N,STAMP'?7N1"."1.6N Q 0
+ I PROVIDER'="",PROVIDER'?4N Q 0
+ S DAY=STAMP\1
+ I '$D(^DENT(221,"A1",STATION,DAY,ID)) Q 0
+ I PROVIDER'="",'$D(^DENT(221,"AC1",STATION,DAY,PROVIDER,ID)) Q 0
+ S DFN=$P(NODE,U,4),SSN=$P(NODE,U,2)
+ I DFN="",SSN="000000001",$P(NODE,U,26)=4,$P(NODE,U,39)="GROUP" S ROW=STAMP_U_PROVIDER_U_RELEASE_U_$$DIGEST(NODE_U_REL) Q 1
+ I SSN'?9N,SSN'?9N1"P" Q 0
+ S PATIENT=+$O(^DPT("SSN",SSN,0))
+ I 'PATIENT!$O(^DPT("SSN",SSN,PATIENT)) Q 0
+ I DFN'="",DFN'=PATIENT Q 0
+ I DFN="",$P(NODE,U,39)'=$P($G(^DPT(PATIENT,0)),U) Q 0
+ I $P($G(^DPT(PATIENT,0)),U,9)'=SSN!('$$AVAILABLE^ZVCPAT(PATIENT)) Q 0
+ S ROW=STAMP_U_PROVIDER_U_RELEASE_U_$$DIGEST(NODE_U_REL)
+ Q 1
+ ;
+TOKEN()
+ Q $$DIGEST(DUZ_U_$J_U_STATION_U_KIND_U_SELECTOR_U_SNAPSHOT)
+ ;
+DIGEST(VALUE)
+ Q $SYSTEM.Encryption.Base64Encode($SYSTEM.Encryption.SHAHash(256,VALUE),1)
+ ;
+PREVIEW
+ N ID,ROW,N
+ S BODY="Confirm "_COUNT_" released treatment "_$S(COUNT=1:"record",1:"records")_" at station "_STATION_"."
+ S BODY=BODY_$C(10)_"Enabling re-release returns the selected treatment to the pending list. No data is sent."
+ S (ID,N)=0
+ F  S ID=$O(ROWS(ID)) Q:ID=""!(N=12)  D
+ . S ROW=ROWS(ID),N=N+1
+ . S BODY=BODY_$C(10)_"#"_ID_"  Treatment "_$$FMTE^XLFDT(+$P(ROW,U),5)_"  Provider "_$P(ROW,U,2)_"  Released "_$$FMTE^XLFDT(+$P(ROW,U,3),5)
+ I COUNT>N S BODY=BODY_$C(10)_(COUNT-N)_" more records in this selection."
+ Q
+ ;
+ENABLE(PROVIDED)
+ N ID,LOCKED,EX,RESOLVED
+ I $TLEVEL S STATE="ERROR",BODY="The Dental update could not start." Q
+ S ID=""
+ TRY {
+  F  S ID=$O(ROWS(ID)) Q:ID=""!(STATE'="OK")  D
+  . L +^DENT(221,ID):0
+  . E  S STATE="BUSY",BODY="Someone else is editing a selected treatment. Try again." Q
+  . S LOCKED(ID)=1
+  I STATE="OK" D
+  . I '$$ACCESS(1)!('$$STATION(STATION,.RESOLVED)) S STATE="NO_ACCESS",BODY="The Dental update is no longer available." Q
+  . D SELECT
+  . I STATE'="OK" Q
+  . I PROVIDED'=$$TOKEN() S STATE="STALE",BODY="This selection changed. Preview it again." Q
+  . S ID=""
+  . F  S ID=$O(ROWS(ID)) Q:ID=""  I '$D(LOCKED(ID)) S STATE="STALE",BODY="This selection changed. Preview it again." Q
+  . I STATE="OK" D FILE
+ } CATCH EX {
+  I $TLEVEL TROLLBACK 1
+  S STATE="ERROR",BODY="FileMan could not complete the Dental update."
+ }
+ S ID=""
+ F  S ID=$O(LOCKED(ID)) Q:ID=""  L -^DENT(221,ID)
+ Q
+ ;
+FILE
+ N ID,IENS,ROW,DAY,PROVIDER,RELEASE,ERR,FDA,NODE
+ S ID=""
+ F  S ID=$O(ROWS(ID)) Q:ID=""  S IENS=ID_",",FDA(221,IENS,60)="@",FDA(221,IENS,61)="@"
+ TSTART
+ D FILE^DIE("","FDA","ERR")
+ I $D(ERR) TROLLBACK 1 S STATE="ERROR",BODY="FileMan rejected the Dental update." Q
+ S ID=""
+ F  S ID=$O(ROWS(ID)) Q:ID=""!(STATE'="OK")  D
+ . S ROW=ROWS(ID),DAY=+$P(ROW,U)\1,PROVIDER=$P(ROW,U,2),RELEASE=$P(ROW,U,3)
+ . S NODE=$G(^DENT(221,ID,0))
+ . I NODE=""!($P(NODE,U,40)'=STATION)!($P(NODE,U,1)'=$P(ROW,U)) S STATE="ERROR" Q
+ . I $P($G(^DENT(221,ID,.1)),U,1,2)'=U,$G(^DENT(221,ID,.1))'="" S STATE="ERROR" Q
+ . I $D(^DENT(221,"AG",STATION,RELEASE,ID))!('$D(^DENT(221,"A",STATION,DAY,ID))) S STATE="ERROR" Q
+ . I '$D(^DENT(221,"A1",STATION,DAY,ID)) S STATE="ERROR" Q
+ . I PROVIDER'="",('$D(^DENT(221,"AC",STATION,DAY,PROVIDER,ID))!('$D(^DENT(221,"AC1",STATION,DAY,PROVIDER,ID)))) S STATE="ERROR"
+ I STATE'="OK" TROLLBACK 1 S BODY="The Dental release indexes could not be verified. The update was rolled back." Q
+ TCOMMIT
+ S BODY=COUNT_" treatment "_$S(COUNT=1:"record can",1:"records can")_" now be re-released."
+ Q

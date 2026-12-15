@@ -1,0 +1,245 @@
+ROUTINE ZVCDCPM [Type=MAC]
+ZVCDCPM ; Dental Critical Path appointment entry
+ Q
+ ;
+CPM(REPLY,MODE,WIRE) ; RPC ZVC DENTAL CPM
+ N U,DT,INPUT,STATE,BODY,EX
+ S U="^",DT=$$DT^XLFDT(),REPLY="DENTCPM|1|NO_ACCESS|"
+ Q:'$$AUTHORIZED^ZVCDIET("DENTCPM ENTER","DENTCPM")
+ Q:'$$DEFINITION()!('$$VISIBLE^ZVCFDICT(220))!('$$VISIBLE^ZVCFDICT(2))
+ S MODE=$G(MODE),WIRE=$G(WIRE),INPUT="",STATE="INVALID",BODY="Enter a valid appointment request."
+ I WIRE'="",'$$DECODE^ZVCPAT(WIRE,.INPUT) G RESPONSE
+ S INPUT=$REPLACE(INPUT,$C(13,10),$C(10))
+ TRY {
+  I MODE="FIND" D FIND(INPUT,.STATE,.BODY)
+  I MODE="PROVIDER" D PROVIDER(INPUT,.STATE,.BODY)
+  I MODE="PLANS" D PLANS(INPUT,.STATE,.BODY)
+  I MODE="OPEN" D OPEN(INPUT,.STATE,.BODY)
+  I MODE="SAVE" D SAVE(INPUT,.STATE,.BODY)
+ } CATCH EX {
+  S STATE="ERROR",BODY="FileMan could not complete the appointment request."
+ }
+RESPONSE S BODY=$$ENCODE^ZVCPAT(BODY)
+ I $L(BODY)>8120 S STATE="ERROR",BODY=""
+ S REPLY="DENTCPM|1|"_STATE_"|"_BODY
+ Q
+ ;
+DEFINITION()
+ N FIELD,NODE,TEMPLATE,EXPECTED
+ I $G(^DIC(220,0,"GL"))'="^DENT(220,"!($G(^DIC(220.5,0,"GL"))'="^DENT(220.5,") Q 0
+ I $G(^DD(220,.01,0))'="NAME^RP2'X^DPT(^0;1^S DINUM=X" Q 0
+ I $G(^DD(220,51,0))'="TREATMENT PLAN #^220.03I^^9;0" Q 0
+ I $G(^DD(220.03,0,"UP"))'=220 Q 0
+ I '$$FILEOK^ZVCFMREP(220)!('$$FILEOK^ZVCFMREP(220.03))!('$$FILEOK^ZVCFMREP(220.5)) Q 0
+ I $D(^DD(220,0,"DI"))!$D(^DD(220.03,0,"DI")) Q 0
+ I '$$FIELDOK^ZVCDWORK(220,.01,8)!('$$FIELDOK^ZVCDWORK(220,51,8)) Q 0
+ S TEMPLATE=+$O(^DIE("B","DENTCPMEDT",0))
+ I 'TEMPLATE!$O(^DIE("B","DENTCPMEDT",TEMPLATE)) Q 0
+ I $G(^DIE(TEMPLATE,"DR",1,220))'="51;" Q 0
+ I $G(^DIE(TEMPLATE,"DR",2,220.03))'="Q;.01;.1///TODAY;1;Q;2;3;Q;4;5;Q;6;7;Q;8;9;Q;10;11;Q;12;13;Q;14;15;" Q 0
+ I $P($G(^DD(220.03,.01,0)),U,1,4)'="TREATMENT PLAN #^MNJ3,0^^0;1" Q 0
+ I $P($G(^DD(220.03,.1,0)),U,1,4)'="DATE GENERATED^RD^^0;17" Q 0
+ I $P($G(^DD(220.03,1,0)),U,1,4)'="RX NEEDED^S^Y:YES;N:NO;^0;2" Q 0
+ S FIELD=0
+ F FIELD=.01,.1,1:1:15 D  Q:'NODE
+ . S NODE=$G(^DD(220.03,FIELD,0))'=""
+ . I 'NODE Q
+ . I '$$FIELDOK^ZVCDWORK(220.03,FIELD,8)!$D(^DD(220.03,FIELD,"DEL"))!$D(^DD(220.03,FIELD,2)) S NODE=0 Q
+ . I FIELD<2 Q
+ . I $P($G(^DD(220.03,FIELD,0)),U,4)'=("0;"_(FIELD+1)) S NODE=0 Q
+ . S EXPECTED=$P($G(^DD(220.03,FIELD,0)),U,2)
+ . I FIELD#2,EXPECTED'="*P220.5'" S NODE=0
+ . I '(FIELD#2),EXPECTED'="NJ1,0",EXPECTED'="NJ2,0" S NODE=0
+ Q NODE
+ ;
+FIND(INPUT,STATE,BODY)
+ N MATCHES,ERR,PREFIX,ID,NAME,DOB
+ S INPUT=$$TRIM^XLFSTR(INPUT)
+ I INPUT="?" D HELP(.STATE,.BODY) Q
+ I $E(INPUT)="#" D  Q
+ . S ID=$E(INPUT,2,99)
+ . I '$$PATIENT(ID) S STATE="NOT_FOUND",BODY="No available patient matches that ID." Q
+ . S NAME=$$GET1^DIQ(2,ID_",",.01,"E",,"ERR"),DOB=$$GET1^DIQ(2,ID_",",.03,"E",,"ERR")
+ . I $D(ERR)!('$$TEXTOK^ZVCDWORK(NAME,95))!(NAME="")!('$$TEXTOK^ZVCDWORK(DOB,30)) S STATE="ERROR",BODY="FileMan could not read the patient label." Q
+ . S STATE="OK",BODY=ID_$C(9)_NAME_$S(DOB'="":"  "_DOB,1:"")
+ I '$$QUERY^ZVCPAT($$ENCODE^ZVCPAT(INPUT),.PREFIX) Q
+ I $E(PREFIX,1,3)="??|" Q
+ I PREFIX="??" D LIST^DIC(2,"","@;.01E;.03E","MQ",20,"","","B","I $$AVAILABLE^ZVCPAT(Y)","","MATCHES","ERR")
+ E  D LIST^DIC(2,"","@;.01E;.03E","MQ",20,"",$E(PREFIX,1,30),"B","I $$AVAILABLE^ZVCPAT(Y),$$MATCHES^ZVCPAT(Y,PREFIX)","","MATCHES","ERR")
+ D ROWS(.MATCHES,.ERR,1,.STATE,.BODY)
+ Q
+ ;
+PROVIDER(INPUT,STATE,BODY)
+ N MATCHES,ERR,ID,NAME
+ I '$$VISIBLE^ZVCFDICT(220.5)!('$$FIELDOK^ZVCDWORK(220.5,.01,8)) S STATE="NO_ACCESS",BODY="FileMan does not allow Dental provider lookup." Q
+ I '$$TEXTOK^ZVCDWORK(INPUT,80) Q
+ S INPUT=$$TRIM^XLFSTR(INPUT)
+ I INPUT="?" S STATE="HELP",BODY="Enter an active Dental provider's name or #ID. Enter ?? to list active providers." Q
+ I $E(INPUT)="#" D  Q
+ . S ID=$E(INPUT,2,99)
+ . I '$$ACTIVE(ID) S STATE="NOT_FOUND",BODY="No active Dental provider matches that ID." Q
+ . S NAME=$$GET1^DIQ(220.5,ID_",",.01,"E",,"ERR")
+ . I $D(ERR)!('$$TEXTOK^ZVCDWORK(NAME,95))!(NAME="") S STATE="ERROR",BODY="FileMan could not read the provider label." Q
+ . S STATE="OK",BODY=ID_$C(9)_NAME
+ I INPUT=""!(INPUT="??") D LIST^DIC(220.5,"","@;.01E","",20,"","","B","I $$ACTIVE^ZVCDCPM(Y)","","MATCHES","ERR")
+ E  D FIND^DIC(220.5,"","@;.01E","",20,INPUT,"B","I $$ACTIVE^ZVCDCPM(Y)","","MATCHES","ERR")
+ D ROWS(.MATCHES,.ERR,0,.STATE,.BODY)
+ Q
+ ;
+ROWS(MATCHES,ERR,PATIENT,STATE,BODY)
+ N ROW,ID,NAME,DOB
+ I $D(ERR) S STATE="ERROR",BODY="FileMan could not complete the lookup." Q
+ S BODY="",ROW=0
+ F  S ROW=$O(MATCHES("DILIST",2,ROW)) Q:'ROW  D
+ . S ID=$G(MATCHES("DILIST",2,ROW)),NAME=$G(MATCHES("DILIST","ID",ROW,.01)),DOB=$G(MATCHES("DILIST","ID",ROW,.03))
+ . Q:'$$IEN(ID)!('$$TEXTOK^ZVCDWORK(NAME,95))!(NAME="")!('$$TEXTOK^ZVCDWORK(DOB,30))
+ . I PATIENT Q:'$$AVAILABLE^ZVCPAT(ID)
+ . I 'PATIENT Q:'$$ACTIVE(ID)
+ . S BODY=BODY_$S(BODY'="":$C(10),1:"")_ID_$C(9)_NAME_$S(DOB'="":"  "_DOB,1:"")
+ I BODY="" S STATE="NOT_FOUND",BODY=$S(PATIENT:"No available patient matches the search.",1:"No active Dental provider matches the search.") Q
+ S STATE="OK"
+ Q
+ ;
+PLANS(DFN,STATE,BODY)
+ N ID,COUNT,NODE,NUMBER,DATE,ERR
+ I '$$PATIENT(DFN) S STATE="NOT_FOUND",BODY="That patient is unavailable." Q
+ I '$$DENTAL(DFN) S STATE="EMPTY",BODY="No appointment plans have been entered for this patient." Q
+ S (ID,COUNT)=0,BODY=""
+ F  S ID=$O(^DENT(220,DFN,9,ID)) Q:ID'>0!(COUNT=100)  D
+ . S NODE=$G(^DENT(220,DFN,9,ID,0)),NUMBER=$P(NODE,U)
+ . Q:NODE=""  Q:'$$NUMBER(NUMBER,0,999)
+ . K ERR S DATE=$$GET1^DIQ(220.03,ID_","_DFN_",",.1,"E",,"ERR")
+ . Q:$D(ERR)  Q:'$$TEXTOK^ZVCDWORK(DATE,30)
+ . S BODY=BODY_$S(COUNT:$C(10),1:"")_ID_$C(9)_"Plan #"_NUMBER_$S(DATE'="":"  "_DATE,1:""),COUNT=COUNT+1
+ I 'COUNT S STATE="EMPTY",BODY="No appointment plans have been entered for this patient." Q
+ S STATE="OK"
+ Q
+ ;
+OPEN(INPUT,STATE,BODY)
+ N DFN,ID
+ I $L(INPUT,$C(10))'=2 Q
+ S DFN=$P(INPUT,$C(10)),ID=$P(INPUT,$C(10),2)
+ I '$$PATIENT(DFN)!('$$DENTAL(DFN)) S STATE="NOT_FOUND",BODY="That patient's appointment plans are unavailable." Q
+ I '$$IEN(ID) Q
+ D DETAILS(DFN,ID,.STATE,.BODY)
+ Q
+ ;
+DETAILS(DFN,ID,STATE,BODY)
+ N NODE,DATE,ERR,FIELD,VALUE
+ S NODE=$G(^DENT(220,DFN,9,ID,0))
+ I NODE="" S STATE="NOT_FOUND",BODY="That appointment plan no longer exists." Q
+ S DATE=$$GET1^DIQ(220.03,ID_","_DFN_",",.1,"E",,"ERR")
+ I $D(ERR)!('$$TEXTOK^ZVCDWORK(DATE,30)) S STATE="ERROR",BODY="FileMan could not read the appointment date." Q
+ S BODY=DFN_$C(10)_ID_$C(10)_$$STAMP(DFN,ID,NODE)_$C(10)_DATE
+ S BODY=BODY_$C(10)_$P(NODE,U)_$C(10)_$P(NODE,U,2)
+ F FIELD=2:1:15 D
+ . S VALUE=$P(NODE,U,FIELD+1)
+ . I FIELD#2,VALUE'="" S VALUE="#"_VALUE
+ . S BODY=BODY_$C(10)_VALUE
+ I NODE'=$G(^DENT(220,DFN,9,ID,0)) S STATE="CONFLICT",BODY="That appointment plan changed. Select it again." Q
+ S STATE="OK"
+ Q
+ ;
+SAVE(INPUT,STATE,BODY)
+ N DFN,ID,TOKEN,NUMBER,RX,FIELD,VALUE,VALUES,MAXIMA,EX
+ I $L(INPUT,$C(10))'=19 Q
+ S DFN=$P(INPUT,$C(10)),ID=$P(INPUT,$C(10),2),TOKEN=$P(INPUT,$C(10),3)
+ I ID'="",('$$IEN(ID)!(TOKEN="")) Q
+ I ID="",TOKEN'="" Q
+ I '$$PATIENT(DFN) S STATE="NOT_FOUND",BODY="That patient is unavailable." Q
+ I '$$FILEACCESS^ZVCDWORK(220,"WR")!('$$FIELDOK^ZVCDWORK(220,51,9)) S STATE="NO_ACCESS",BODY="FileMan does not allow changing appointment plans." Q
+ F FIELD=.01,.1,1:1:15 I '$$FIELDOK^ZVCDWORK(220.03,FIELD,9) S STATE="NO_ACCESS",BODY="FileMan does not allow changing an appointment field." Q
+ Q:STATE="NO_ACCESS"
+ S NUMBER=$P(INPUT,$C(10),4),RX=$$UP^XLFSTR($P(INPUT,$C(10),5))
+ I '$$NUMBER(NUMBER,0,999) S BODY="Enter a whole plan number from 0 through 999." Q
+ I RX="YES" S RX="Y"
+ I RX="NO" S RX="N"
+ I RX'="",RX'="Y",RX'="N" S BODY="Enter Y or N for Rx Needed." Q
+ S VALUES(.01)=NUMBER,VALUES(.1)=DT,VALUES(1)=RX,MAXIMA="2,8,8,7,4,18,5"
+ F FIELD=2:1:15 D  Q:STATE="BAD_FIELD"
+ . S VALUE=$P(INPUT,$C(10),FIELD+4),VALUES(FIELD)=VALUE
+ . I VALUE="" Q
+ . I '(FIELD#2),'$$NUMBER(VALUE,1,$P(MAXIMA,",",FIELD/2)) S STATE="BAD_FIELD",BODY=$P($G(^DD(220.03,FIELD,0)),U)_" is outside the FileMan range." Q
+ . I FIELD#2,$E(VALUE)="#" S VALUE=$E(VALUE,2,99),VALUES(FIELD)=VALUE
+ . I FIELD#2,'$$IEN(VALUE) S STATE="BAD_FIELD",BODY="Select a provider using an exact #ID."
+ I STATE="BAD_FIELD" S STATE="INVALID" Q
+ I $TLEVEL S STATE="ERROR",BODY="FileMan is already in a transaction." Q
+ L +^DENT(220,DFN):1
+ E  S STATE="LOCKED",BODY="Another user is editing this patient's Dental plans." Q
+ TRY {
+  D FILE(DFN,.ID,TOKEN,.VALUES,.STATE,.BODY)
+ } CATCH EX {
+  I $TLEVEL TROLLBACK 1
+  S STATE="ERROR",BODY="FileMan could not save the appointment plan."
+ }
+ L -^DENT(220,DFN)
+ Q
+ ;
+FILE(DFN,ID,TOKEN,VALUES,STATE,BODY)
+ N ADD,PARENT,FDA,ERR,CREATED,NODE,FIELD,VALUE,REF,OTHER,OUT
+ I '$$PATIENT(DFN) S STATE="NOT_FOUND",BODY="That patient is unavailable." Q
+ S PARENT=$D(^DENT(220,DFN)),ADD=ID=""
+ I PARENT,'$$DENTAL(DFN) S STATE="ERROR",BODY="The Dental patient record is inconsistent." Q
+ I 'PARENT,('$$FILEACCESS^ZVCDWORK(220,"LAYGO")!('$$FIELDOK^ZVCDWORK(220,.01,9))) S STATE="NO_ACCESS",BODY="FileMan does not allow adding a Dental patient record." Q
+ S NODE=$G(^DENT(220,DFN,9,ID,0))
+ I 'ADD,NODE="" S STATE="NOT_FOUND",BODY="That appointment plan no longer exists." Q
+ I 'ADD,TOKEN'=$$STAMP(DFN,ID,NODE) S STATE="CONFLICT",BODY="That appointment plan changed. Select it again before saving." Q
+ I ADD!(VALUES(.01)'=$P(NODE,U)) D  Q:STATE="CONFLICT"
+ . S OTHER=$O(^DENT(220,DFN,9,"B",VALUES(.01),0))
+ . I OTHER S STATE="CONFLICT",BODY="That plan number already exists. Select it from the list."
+ S REF=$S(ADD:"+1,",1:ID_",")_DFN_","
+ F FIELD=.01,.1,1:1:15 D  Q:STATE="BAD_FIELD"
+ . S VALUE=VALUES(FIELD)
+ . I FIELD>1,FIELD#2,VALUE'="" D  Q:STATE="BAD_FIELD"
+ . . I 'ADD,VALUE=$P(NODE,U,FIELD+1) Q
+ . . I '$$VISIBLE^ZVCFDICT(220.5)!('$$ACTIVE(VALUE)) S STATE="BAD_FIELD",BODY="A selected provider is no longer active or available."
+ . I FIELD=.01!(FIELD=.1) I VALUE="" S STATE="BAD_FIELD",BODY="Plan number and date are required." Q
+ . I ADD,VALUE="" Q
+ . I FIELD<2!('(FIELD#2)) D  Q:STATE="BAD_FIELD"
+ . . K ERR,OUT
+ . . D VAL^DIE(220.03,"",FIELD,"",$S(FIELD=.1:"TODAY",VALUE="":"@",1:VALUE),.OUT,"","ERR")
+ . . I $D(ERR)!($G(OUT)=U) S STATE="BAD_FIELD",BODY=$P($G(^DD(220.03,FIELD,0)),U)_" did not pass FileMan validation." Q
+ . . S VALUE=OUT
+ . S FDA(220.03,REF,FIELD)=$S(VALUE="":"@",1:VALUE)
+ I STATE="BAD_FIELD" S STATE="INVALID" Q
+ TSTART
+ I 'PARENT D  I $D(ERR)!('$D(^DENT(220,DFN,0))) TROLLBACK 1 S STATE="ERROR",BODY="FileMan could not add the Dental patient entry." Q
+ . N STUB,IENS
+ . S STUB(220,"+1,",.01)=DFN,IENS(1)=DFN
+ . D UPDATE^DIE("","STUB","IENS","ERR")
+ K ERR
+ I ADD D UPDATE^DIE("","FDA","CREATED","ERR") S ID=+$G(CREATED(1))
+ E  D FILE^DIE("","FDA","ERR")
+ I $D(ERR)!('$$IEN(ID)) TROLLBACK 1 S STATE="INVALID",BODY="FileMan did not save the appointment plan." Q
+ D DETAILS(DFN,ID,.STATE,.BODY)
+ I STATE'="OK" TROLLBACK 1 Q
+ TCOMMIT
+ Q
+ ;
+HELP(STATE,BODY)
+ S STATE="HELP",BODY="Select a patient and open an existing plan or start a new one. Enter the plan number, Rx Needed, and the number of appointments and provider for each procedure. The generated date is set when the plan is saved. A Yes response to Rx Needed marks the plan for a medication reminder."
+ Q
+ ;
+PATIENT(ID)
+ N ERR
+ I '$$IEN(ID) Q 0
+ I '$$AVAILABLE^ZVCPAT(ID) Q 0
+ Q $$FIND1^DIC(2,"","X",$C(96)_ID,"B","I $$AVAILABLE^ZVCPAT(Y)","ERR")=ID&('$D(ERR))
+ ;
+DENTAL(ID)
+ Q $P($G(^DENT(220,ID,0)),U)=ID
+ ;
+ACTIVE(ID)
+ N NODE
+ I '$$IEN(ID) Q 0
+ S NODE=$G(^DENT(220.5,ID,0))
+ Q (+$P(NODE,U)>0)&($P(NODE,U,3)="")
+ ;
+IEN(ID)
+ Q (ID?1.10N)&($E(ID)'="0")&(ID'>2147483647)
+ ;
+NUMBER(VALUE,MIN,MAX)
+ Q (VALUE?1.3N)&((VALUE_"X")=((+VALUE)_"X"))&(VALUE'<MIN)&(VALUE'>MAX)
+ ;
+STAMP(DFN,ID,NODE)
+ Q $SYSTEM.Encryption.Base64Encode($SYSTEM.Encryption.SHAHash(256,DUZ_U_$J_U_DFN_U_ID_U_NODE),1)

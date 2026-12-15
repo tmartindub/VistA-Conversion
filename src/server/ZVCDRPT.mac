@@ -1,0 +1,393 @@
+ROUTINE ZVCDRPT [Type=MAC]
+ZVCDRPT ; Read-only Dental activity reports in the native desktop
+ Q
+ ;
+REPORT(REPLY,OPTION,WIRE,AFTER) ; ZVC DENTAL READ REPORT
+ N U,DT,KIND,ENTRY,TITLE,FILE,PIECE,QUERY,STATE,CAP,CAPROW,CAPLINES,TEXT,NEXT,EX,DENTSTA
+ S U="^",DT=$$DT^XLFDT(),REPLY="REPORT|2|NO_ACCESS||"
+ D BIND($G(OPTION),.KIND,.ENTRY,.TITLE,.FILE,.PIECE)
+ I 'KIND Q
+ I '$$AUTHORIZED^ZVCDIET(OPTION,ENTRY) Q
+ I KIND<7,'$$READ(225,"^DENT(225,") Q
+ S REPLY="REPORT|2|INVALID||",(TEXT,NEXT,QUERY)="",STATE="OK",CAPROW=1,CAPLINES=0
+ S WIRE=$G(WIRE),AFTER=$G(AFTER)
+ I WIRE'="",'$$DECODE^ZVCPAT(WIRE,.QUERY) Q
+ I QUERY?.E1C.E!(QUERY[U)!($L(QUERY)>180) Q
+ I AFTER'="",(AFTER'?1.4N!($E(AFTER)="0")!(AFTER>4096)) Q
+ TRY {
+  I KIND=7 D CPM
+  E  D REQUEST
+  I STATE="OK" D PAGE
+ } CATCH EX {
+  S STATE="ERROR"
+ }
+ S REPLY="REPORT|2|"_STATE_"||"
+ I STATE="OK" S REPLY="REPORT|2|OK|"_NEXT_"|"_$$ENCODE^ZVCPAT(TEXT)
+ Q
+ ;
+BIND(OPTION,KIND,ENTRY,TITLE,FILE,PIECE)
+ S KIND=0,ENTRY="",TITLE="",FILE=0,PIECE=0
+ I OPTION="DENTADM RPT" S KIND=1,ENTRY="ADM^DENTA",TITLE="Class I-VI Admin Info",FILE=223,PIECE=29 Q
+ I OPTION="DENTFEE RPT" S KIND=1,ENTRY="FEE^DENTA",TITLE="Applications and Dental Fee",FILE=222,PIECE=28 Q
+ I OPTION="DENT SIT/VIS RPT" S KIND=2,ENTRY="DENTP1",TITLE="Sittings/Visits Report" Q
+ I OPTION="DENTTREATCLINIC RPT" S KIND=3,ENTRY="CLINIC^DENTA1",TITLE="Clinic Summary" Q
+ I OPTION="DENTTREATPROV RPT" S KIND=4,ENTRY="PROV^DENTA1",TITLE="Provider Summary" Q
+ I OPTION="DENTTREATSIT RPT" S KIND=5,ENTRY="SIT^DENTA1",TITLE="Individual Sittings" Q
+ I OPTION="DENTTREATSITPROV RPT" S KIND=6,ENTRY="SITPROV^DENTA1",TITLE="Sittings by Provider" Q
+ I OPTION="DENTCPM PRINT" S KIND=7,ENTRY="PRINT^DENTCPM",TITLE="Print Appt Scheduling Aid (CPM)"
+ Q
+ ;
+READ(FILE,GLOBAL)
+ Q ($G(^DIC(FILE,0,"GL"))=GLOBAL)&$$VISIBLE^ZVCFDICT(FILE)&$$FILEOK^ZVCFMREP(FILE)
+ ;
+CPM ; Read an existing Dental appointment schedule under Patient FileMan screening.
+ N SUBJECT,PLAN,ID,APPT,FOUND,SCAN,NODE,IENS,DATA,ERR,NAME,NUMBER,DATE,RX,FIELD,COUNT,PROVIDER,PROVIDERNO
+ I '$$READ(220,"^DENT(220,")!('$$VISIBLE^ZVCFDICT(2)) S STATE="NO_ACCESS" Q
+ I $P($G(^DD(220,51,0)),U,2)'="220.03I"!($P($G(^DD(220,.01,0)),U,4)'="0;1") S STATE="NO_ACCESS" Q
+ I QUERY=""!(QUERY="?") D  Q
+ . D LINE("Enter the patient name or #patient in the Patient field. Leave the Plan field blank to list existing plans.")
+ . D LINE("Choose List choices to list Dental patients. Type the beginning of a name to narrow the list.")
+ I $P(QUERY,"|")="??" D CPMPAT($P(QUERY,"|",2)) Q
+ I $L(QUERY,"|")>2 S STATE="INVALID" Q
+ S SUBJECT=$$TRIM^XLFSTR($P(QUERY,"|")),PLAN=$$TRIM^XLFSTR($P(QUERY,"|",2))
+ I $E(SUBJECT)="#" D  Q:STATE'="OK"
+ . I SUBJECT'?1"#"1.10N!($E(SUBJECT,2)="0") S STATE="INVALID" Q
+ . S SUBJECT=$C(96)_$E(SUBJECT,2,99)
+ I SUBJECT="" S STATE="INVALID" Q
+ S ID=$$FIND1^DIC(2,"","X",SUBJECT,"B","I $$DENTPAT^ZVCDRPT(Y)","ERR")
+ I 'ID!('$D(^DENT(220,+ID,0)))!$D(ERR("DIERR"))!('$$DENTPAT(ID)) S STATE="NOT_FOUND" Q
+ I PLAN'="",(PLAN'?1.3N)&(PLAN'?1"#"1.10N) S STATE="INVALID" Q
+ S NAME=$$GET1^DIQ(2,ID_",",.01,"E",,"ERR")
+ I NAME=""!$D(ERR("DIERR")) S STATE="NOT_FOUND" Q
+ I PLAN="" D LINE("Existing treatment plans for "_NAME)
+ S (APPT,FOUND,SCAN)=0
+ F  S APPT=$O(^DENT(220,ID,9,APPT)) Q:APPT'>0!(STATE'="OK")  D
+ . S SCAN=SCAN+1 I SCAN>4096 S STATE="TOO_LARGE" Q
+ . S NODE=$G(^DENT(220,ID,9,APPT,0)),NUMBER=$P(NODE,U)
+ . I NUMBER="" Q
+ . I PLAN="" S FOUND=FOUND+1 D LINE("Plan "_NUMBER_"  (#"_APPT_")   "_$$FMTE^XLFDT(+$P(NODE,U,17),1)) Q
+ . I $E(PLAN)="#" Q:(+$E(PLAN,2,99)'=APPT)
+ . E  Q:+PLAN'=NUMBER
+ . S FOUND=FOUND+1,IENS=APPT_","_ID_","
+ I STATE'="OK" Q
+ I PLAN="" D  Q
+ . I 'FOUND D LINE("Sorry, no appointments have been entered for this patient.")
+ I 'FOUND S STATE="NOT_FOUND" Q
+ I FOUND>1 D LINE("More than one plan matches. Enter the patient alone to find its #record.") Q
+ I '$$READ(220.5,"^DENT(220.5,")!('$$DENTPAT(ID)) S STATE="NO_ACCESS" Q
+ K ERR D GETS^DIQ(220.03,IENS,".01;.1;1;2;3;4;5;6;7;8;9;10;11;12;13;14;15","IEN","DATA","ERR")
+ I $D(ERR("DIERR"))!('$D(DATA(220.03,IENS,.01,"I"))) S STATE="ERROR" Q
+ S DATE=$G(DATA(220.03,IENS,.1,"E")),RX=$G(DATA(220.03,IENS,1,"E"))
+ D LINE("DENTAL APPOINTMENT SCHEDULE"),LINE("Patient: "_NAME),LINE("Plan: "_$G(DATA(220.03,IENS,.01,"E"))_"  |  Date entered: "_DATE)
+ D LINE("Procedure  |  Provider number  |  Appointments")
+ F FIELD=2:2:14 D
+ . S COUNT=$G(DATA(220.03,IENS,FIELD,"I")),PROVIDER=+$G(DATA(220.03,IENS,FIELD+1,"I"))
+ . I 'COUNT Q
+ . I COUNT'?1.2N S STATE="ERROR" Q
+ . S PROVIDERNO=$S(PROVIDER:$$GET1^DIQ(220.5,PROVIDER_",",1,"E"),1:"")
+ . D LINE($P("Prophylaxis^Periodontal^Endodontic^Restorative^Surgical^Crown or bridge^Removable prosthetics",U,FIELD/2)_"  |  "_PROVIDERNO_"  |  "_COUNT)
+ D LINE("Medication needed on stored plan: "_$S(RX="":"Unspecified",1:RX))
+ Q
+ ;
+CPMPAT(PREFIX)
+ N MATCHES,ERR,INDEX,ID,NAME
+ S PREFIX=$$UP^XLFSTR($$TRIM^XLFSTR(PREFIX))
+ I $L(QUERY,"|")>2!($L(PREFIX)>30) S STATE="INVALID" Q
+ I PREFIX'="",($L(PREFIX)<2) S STATE="INVALID" Q
+ D LIST^DIC(2,"","@;.01E","MQ",100,"",PREFIX,"B","I $$DENTPAT^ZVCDRPT(Y)","","MATCHES","ERR")
+ I $D(ERR("DIERR")) S STATE="ERROR" Q
+ D LINE("Dental patients matching this selection. Enter a #patient to list existing plans.")
+ S INDEX=0
+ F  S INDEX=$O(MATCHES("DILIST",2,INDEX)) Q:INDEX'>0!(STATE'="OK")  D
+ . S ID=+$G(MATCHES("DILIST",2,INDEX)),NAME=$G(MATCHES("DILIST","ID",INDEX,.01))
+ . I NAME'="",$$DENTPAT(ID) D LINE("#"_ID_"  "_NAME)
+ I '$D(CAP(2)) D LINE("No matching Dental patients were found.")
+ I +$P($G(MATCHES("DILIST",0)),U,3) D LINE("Enter a more specific name prefix to see additional matches.")
+ Q
+ ;
+DENTPAT(ID)
+ Q (+$G(^DENT(220,ID,0))=ID)&$$AVAILABLE^ZVCPAT(ID)
+ ;
+
+REQUEST
+ N SITE,ID,START,STOP,FIRST,LAST,RELEASE,THIRD,VALUE,DENTY0,PARTS
+ S QUERY=$$TRIM^XLFSTR(QUERY)
+ I QUERY="?" D HELP Q
+ S ID=+$O(^DENT(225,0))
+ I 'ID D NOSETUP Q
+ I QUERY="??"!(QUERY="") D SITES Q
+ S SITE=$$UP^XLFSTR($$TRIM^XLFSTR($P(QUERY,"|")))
+ I SITE="" D
+ . I $O(^DENT(225,ID))'>0 S SITE=$P($G(^DENT(225,ID,0)),U)
+ I SITE="" D SITES Q
+ I SITE?1"#"1.10N S ID=+$E(SITE,2,99)
+ E  S ID=+$O(^DENT(225,"B",SITE,0)) I $O(^DENT(225,"B",SITE,ID)) S ID=0
+ I 'ID S STATE="NOT_FOUND" Q
+ S DENTSTA=$P($G(^DENT(225,ID,0)),U)
+ I DENTSTA'?3N,DENTSTA'?3N2AN S STATE="NOT_FOUND" Q
+ I $E(SITE)'="#",DENTSTA'=SITE S STATE="NOT_FOUND" Q
+ S PARTS=$L(QUERY,"|")
+ I KIND=1 D MONTHLY Q
+ I '$$READ(221,"^DENT(221,") S STATE="NO_ACCESS" Q
+ I KIND>2,'$$READ(220.3,"^DIC(220.3,") S STATE="NO_ACCESS" Q
+ I KIND>4,'$$VISIBLE^ZVCFDICT(2) S STATE="NO_ACCESS" Q
+ I PARTS=1 D HELP Q
+ S START=$$PARSEDATE($P(QUERY,"|",2)),STOP=$$PARSEDATE($P(QUERY,"|",3))
+ I 'START!('STOP)!(START>STOP) S STATE="INVALID" Q
+ S RELEASE="N",THIRD="N",VALUE="N",FIRST="",LAST=""
+ I KIND=2 S RELEASE=$$YN($P(QUERY,"|",4))
+ I KIND=3 S THIRD=$$YN($P(QUERY,"|",4)),VALUE=$$YN($P(QUERY,"|",5))
+ I KIND=4 S RELEASE=$$YN($P(QUERY,"|",4)),FIRST=$P(QUERY,"|",5),LAST=$P(QUERY,"|",6),THIRD=$$YN($P(QUERY,"|",7)),VALUE=$$YN($P(QUERY,"|",8))
+ I KIND=6 S RELEASE=$$YN($P(QUERY,"|",4)),FIRST=$$TRIM^XLFSTR($P(QUERY,"|",5)) D PROVIDER
+ I STATE'="OK" Q
+ I (PARTS>$S(KIND=2:4,KIND=4:8,KIND=5:3,1:5))!(RELEASE="")!(THIRD="")!(VALUE="") S STATE="INVALID" Q
+ I KIND=4,(FIRST'=""!(LAST'="")),((FIRST'?4N)!(LAST'?4N)!(+LAST<+FIRST)) S STATE="INVALID" Q
+ I VALUE="Y",THIRD'="Y" S STATE="INVALID" Q
+ D CAPTURE
+ Q
+ ;
+NOSETUP
+ D LINE("Stations have not been entered in the Dental Site Parameter file.")
+ D LINE("You must enter a station before you can use this option")
+ Q
+ ;
+HELP
+ D LINE(TITLE)
+ D LINE("Choose List choices to list stations. A blank station selects the sole configured station.")
+ I KIND=1 D LINE("Enter a report month as YYYY-MM or a #record. Leave the report month blank to list report periods.") Q
+ D LINE("Enter the start and end dates as YYYY-MM-DD.")
+ I KIND=2 D LINE("Enter Y in Released data only to exclude unreleased records.") Q
+ I KIND=3 D LINE("Choose the optional third page when needed. Dollar values are displayed only on that page.") Q
+ I KIND=4 D LINE("Choose the release and optional page settings for this report.") D LINE("Leave both provider numbers blank for all providers. All Y/N fields default to N.") Q
+ I KIND=6 D LINE("Choose whether to show released records only, and enter a provider name or four-digit number. Leave the provider blank to include all providers.")
+ Q
+ ;
+SITES
+ N ID,SITE
+ D LINE("Select STATION.DIVISION. Enter the station or #record.")
+ S ID=0
+ F  S ID=$O(^DENT(225,ID)) Q:ID'>0!(STATE'="OK")  D
+ . S SITE=$P($G(^DENT(225,ID,0)),U)
+ . I SITE?3N!(SITE?3N2AN) D LINE("#"_ID_"  "_SITE)
+ Q
+ ;
+MONTHLY
+ N SELECT,DATE,DATEKEY,NODE,ID,MATCH,COUNT,DTEXT,PERIOD
+ I '$$READ(FILE,"^DENT("_FILE_",") S STATE="NO_ACCESS" Q
+ I PARTS>2 S STATE="INVALID" Q
+ S SELECT=$$TRIM^XLFSTR($P(QUERY,"|",2)),DATEKEY=""
+ I SELECT'="",$E(SELECT)'="#" D  Q:STATE'="OK"
+ . I SELECT'?4N1"-"2N S STATE="INVALID" Q
+ . S DATEKEY=$$PARSEDATE(SELECT_"-01")
+ . I 'DATEKEY S STATE="INVALID" Q
+ . S DATEKEY=$E(DATEKEY,1,5)
+ I $E(SELECT)="#",SELECT'?1"#"1.10N S STATE="INVALID" Q
+ I SELECT="" D LINE("Available reporting periods for station "_DENTSTA)
+ S (COUNT,MATCH,ID)=0
+ F  S ID=$O(^DENT(FILE,ID)) Q:ID'>0!(STATE'="OK")  D
+ . S COUNT=COUNT+1 I COUNT>8192 S STATE="TOO_LARGE" Q
+ . S NODE=$G(^DENT(FILE,ID,0))
+ . Q:$P(NODE,U,PIECE)'=DENTSTA
+ . S DATE=$P(NODE,U)
+ . Q:$E(DATE,1,5)'?5N
+ . S DTEXT=(1700+$E(DATE,1,3))_"-"_$E(DATE,4,5)
+ . I SELECT="" D LINE("#"_ID_"  "_DTEXT) Q
+ . I $E(SELECT)="#" Q:(+$E(SELECT,2,99)'=ID)
+ . E  Q:$E(DATE,1,5)'=DATEKEY
+ . S MATCH=MATCH+1
+ . I MATCH=1 S DENTY0=NODE,PERIOD=$$MONTH(DATE)
+ I STATE'="OK" Q
+ I SELECT="" I '$D(CAP(2)) D LINE("No report periods are available for this station.")
+ I SELECT="" Q
+ I 'MATCH S STATE="NOT_FOUND" Q
+ I MATCH>1 D LINE("More than one report matches this month. Enter the station alone to find a #record.") Q
+ D CAPTURE
+ Q
+ ;
+MONTH(DATE)
+ N MONTH
+ S MONTH=+$E(DATE,4,5)
+ Q $P("JANUARY^FEBRUARY^MARCH^APRIL^MAY^JUNE^JULY^AUGUST^SEPTEMBER^OCTOBER^NOVEMBER^DECEMBER",U,MONTH)_" "_(1700+$E(DATE,1,3))
+ ;
+PARSEDATE(VALUE)
+ N X,Y,%DT
+ S X=$$TRIM^XLFSTR(VALUE)
+ I X'?4N1"-"2N1"-"2N Q 0
+ S %DT="X" D ^%DT
+ Q $S(Y>0:+Y,1:0)
+ ;
+YN(VALUE)
+ S VALUE=$$UP^XLFSTR($$TRIM^XLFSTR(VALUE))
+ Q $S(VALUE="":"N",VALUE="Y":"Y",VALUE="N":"N",1:"")
+ ;
+PROVIDER
+ N ID,ERR,NODE
+ I FIRST="" Q
+ I '$$READ(220.5,"^DENT(220.5,") S STATE="NO_ACCESS" Q
+ I FIRST?4N D
+ . I '$D(^DENT(220.5,"C",FIRST)),'$D(^DENT(221,"C",FIRST)) S STATE="NOT_FOUND"
+ E  D
+ . S ID=$$FIND1^DIC(220.5,"","X",FIRST,"B","","ERR")
+ . S NODE=$P($G(^DENT(220.5,+ID,0)),U,2)
+ . I 'ID!$D(ERR("DIERR"))!(NODE'?4N) S STATE="NOT_FOUND" Q
+ . S FIRST=NODE
+ S LAST=FIRST
+ Q
+ ;
+CAPTURE ; Capture only the fixed report bodies, never an interactive option.
+ N ORIGINAL,DEVICE,OPENED,STATUS,EX,SCRATCH,XPOS,YPOS
+ S ORIGINAL=$IO,XPOS=$X,YPOS=$Y,DEVICE="",(OPENED,SCRATCH)=0
+ I $D(^UTILITY($J,"DENT"))!$D(^UTILITY($J,"DENTR"))!$D(^UTILITY($J,"DENTERR")) S STATE="ERROR" Q
+ TRY {
+  S DEVICE=##class(%Library.Device).GetNullDevice()
+  I DEVICE=""!(DEVICE=ORIGINAL) S STATE="ERROR"
+  I STATE="OK" O DEVICE::1 S OPENED=$T I 'OPENED S STATE="ERROR"
+  I OPENED D
+  . U DEVICE::"^ZVCDENT"
+  . S STATUS=##class(%Library.Device).ReDirectIO(1)
+  . I '##class(%Library.Device).ReDirectIO() S STATE="ERROR" Q
+  . S $X=0,$Y=0 W "X",?5,"Y",!
+  . I $G(CAP(1))'="X    Y" S STATE="ERROR" Q
+  . K CAP S CAPROW=1,CAPLINES=0,$X=0,$Y=0,SCRATCH=1
+  . D WRITER
+ } CATCH EX {
+  S STATE="ERROR"
+ }
+ I SCRATCH K ^UTILITY($J,"DENT"),^UTILITY($J,"DENTR"),^UTILITY($J,"DENTERR")
+ I OPENED D
+ . TRY {
+  . U DEVICE
+  . I ##class(%Library.Device).ReDirectIO() S STATUS=##class(%Library.Device).ReDirectIO(0)
+  . } CATCH EX {
+  . S STATE="ERROR"
+  . }
+ . TRY {
+  . U ORIGINAL
+  . S $X=XPOS,$Y=YPOS
+  . C DEVICE
+  . } CATCH EX {
+  . S STATE="ERROR"
+  . }
+ Q
+ ;
+WRITER
+ N (U,DT,DUZ,KIND,ENTRY,TITLE,FILE,PIECE,STATE,CAP,CAPROW,CAPLINES,DENTSTA,DENTY0,PERIOD,START,STOP,FIRST,LAST,RELEASE,THIRD,VALUE,ORIGINAL,DEVICE)
+ N IO,IOSL,IOF,DENTSD,DENTSD1,DENTED,DENTREL,DENT3,DENT4,DENTC,DENTPRV,DENT,DENTF,DENTF1,H1,H2,H3,H5,H6,Z5,Z1,SCAN,X,Y,E,V,S,F
+ S IO=DEVICE,IO(0)=ORIGINAL,IOSL=10000,IOF="$C(12)",Z5=""
+ I KIND=1 D  Q
+ . S Z1=PERIOD
+ . I FILE=223 D ^DENTA3 Q
+ . D ^DENTA5
+ S H1=$$FMTE^XLFDT(START,1),H2=$$FMTE^XLFDT(STOP,1),DENTSD1=START,DENTED=STOP+.24,DENTSD=START-.0001
+ S DENT3=$S(THIRD="Y":1,1:""),DENT4=$S(VALUE="Y":1,1:""),(DENTC,SCAN,E,F)=0
+ I RELEASE="Y" S DENTREL=1
+ S (V(1),V(2),V(3),S(1),S(2),S(3))=0
+ I KIND=4!(KIND=6) D
+ . N PROVIDERKEY
+ . F  S DENTSD=$O(^DENT(221,"AC1",DENTSTA,DENTSD)) Q:DENTSD=""!(DENTSD>DENTED)!(STATE'="OK")  D
+ . . S PROVIDERKEY=""
+ . . F  S PROVIDERKEY=$O(^DENT(221,"AC1",DENTSTA,DENTSD,PROVIDERKEY)) Q:PROVIDERKEY=""!(STATE'="OK")  D
+ . . . I FIRST'="",(+PROVIDERKEY<+FIRST!(+PROVIDERKEY>+LAST)) Q
+ . . . S DENT=0
+ . . . F  S DENT=$O(^DENT(221,"AC1",DENTSTA,DENTSD,PROVIDERKEY,DENT)) Q:DENT'>0!(STATE'="OK")  D RECORD
+ E  D
+ . F  S DENTSD=$O(^DENT(221,"A1",DENTSTA,DENTSD)) Q:DENTSD=""!(DENTSD>DENTED)!(STATE'="OK")  D
+ . . S DENT=0
+ . . F  S DENT=$O(^DENT(221,"A1",DENTSTA,DENTSD,DENT)) Q:DENT'>0!(STATE'="OK")  D RECORD
+ I STATE'="OK" Q
+ I KIND=2 D VISITS Q
+ I 'DENTC W !,"There is no treatment data for the time frame you specified" Q
+ I KIND=3 D A^DENTA15 Q
+ I KIND=4 D ^DENTA15 Q
+ I KIND=5 D FINISH Q
+ D PROVIDERDETAIL,FINISH
+ Q
+ ;
+RECORD
+ N NODE,SHORT,STAMP
+ S SCAN=SCAN+1 I SCAN>4096 S STATE="TOO_LARGE" Q
+ S NODE=$G(^DENT(221,DENT,0)) I NODE="" Q
+ S STAMP=$P(NODE,U)
+ I STAMP'?7N,STAMP'?7N1"."1.6N S STATE="ERROR" Q
+ I $P(NODE,U,40)'=DENTSTA!(STAMP\1'=DENTSD) S STATE="ERROR" Q
+ I $D(DENTREL),'$D(^DENT(221,DENT,.1)) Q
+ I KIND=2 D R^DENTP1 Q
+ I KIND=3 D P1^DENTA13 Q
+ S DENTPRV=$P(NODE,U,10)
+ I DENTPRV'="",DENTPRV'?4N S STATE="ERROR" Q
+ I (KIND=4!(KIND=6)),DENTPRV'=$G(PROVIDERKEY) S STATE="ERROR" Q
+ I FIRST'="",(+DENTPRV<+FIRST!(+DENTPRV>+LAST)) Q
+ I KIND=4 D  Q
+ . S DENTC(1)=0 D P1^DENTA11
+ . S ^UTILITY($J,"DENTR",DENTPRV)=$G(^UTILITY($J,"DENTR",DENTPRV))+DENTC(1)
+ I KIND=6,RELEASE="Y" S STAMP=+$P($G(^DENT(221,DENT,.1)),U,2) I STAMP<START!(STAMP>DENTED) Q
+ S SHORT=$$SHORT($P(NODE,U,2))
+ I SHORT="" Q
+ I KIND=5 D  Q
+ . I 'DENTC D HDR^DENTA16
+ . S X=NODE,$P(X,U,2)=SHORT D SAFECOLS(.X),HDR1^DENTA14
+ . S X=NODE D P1^DENTA14
+ S DENTC(1)=0 D P1^DENTA12
+ S ^UTILITY($J,"DENTR",DENTPRV)=$G(^UTILITY($J,"DENTR",DENTPRV))+DENTC(1)
+ Q
+ ;
+SAFECOLS(ROW) ; Only report numeric subfile codes in the patient category and bed columns.
+ I $P(ROW,U,19)'?1.3N S $P(ROW,U,19)=""
+ I $P(ROW,U,6)'?1.3N S $P(ROW,U,6)=""
+ Q
+ ;
+SHORT(SSN)
+ N ID
+ I SSN'?9N,SSN'?9N1"P" Q ""
+ S ID=+$O(^DPT("SSN",SSN,0))
+ I 'ID!$O(^DPT("SSN",SSN,ID)) Q ""
+ I $P($G(^DPT(ID,0)),U,9)'=SSN!('$$AVAILABLE^ZVCPAT(ID)) Q ""
+ Q "*****"_$E(SSN,6,9)
+ ;
+PROVIDERDETAIL
+ N DENTPRV,DENT,H6,X,X0,CTR,CODE,CNT,SHORT
+ S DENTPRV=""
+ F  S DENTPRV=$O(^UTILITY($J,"DENTR",DENTPRV)) Q:DENTPRV=""!(STATE'="OK")  D
+ . S H6="DENTAL PROVIDER NO.: "_DENTPRV D HD^DENTA16
+ . S DENT=0
+ . F  S DENT=$O(^UTILITY($J,"DENTR",DENTPRV,DENT)) Q:DENT'>0!(STATE'="OK")  D
+ . . S X=$G(^DENT(221,DENT,0)),SHORT=$$SHORT($P(X,U,2))
+ . . I SHORT="" Q
+ . . I $P(X,U,40)'=DENTSTA!($P(X,U,10)'=DENTPRV)!(+X<START)!(+X>DENTED) Q
+ . . S $P(X,U,2)=SHORT,X0=$G(^UTILITY($J,"DENTR",DENTPRV,DENT))
+ . . D SAFECOLS(.X),HD1^DENTA16
+ . . F CTR=1:2:$L(X0,U) S CODE=+$P(X0,U,CTR),CNT=+$P(X0,U,CTR+1) I CODE W ?40,$E($P($G(^DIC(220.3,CODE,0)),U),1,35),?77,$J(CNT,3),!
+ . . W !
+ . D COMP1^DENTA16
+ Q
+ ;
+FINISH
+ I '$D(DENTF1) D COMP^DENTA16 Q
+ D ERR^DENTA16
+ W !,"One or more records could not be included because required treatment fields are missing or invalid."
+ Q
+ ;
+VISITS
+ W !,"TOTAL SITTINGS/VISITS BY PATIENT CATEGORY",!,"From ",H1," to ",H2,"   Station: ",DENTSTA
+ W !!,?15,"Inpatient",?28,"Outpatient",?42,"Class I-VI",?61,"Total"
+ W !!,"Visits",?12,$J(V(1),12),?26,$J(V(2),12),?40,$J(V(3),12),?54,$J(V(1)+V(2)+V(3),12)
+ W !,"Sittings",?12,$J(S(1),12),?26,$J(S(2),12),?40,$J(S(3),12),?54,$J(S(1)+S(2)+S(3),12)
+ I E W !!,"Entries with no Patient Category: ",E
+ I F W !!,"Sittings includes administrative procedures: ",F
+ Q
+ ;
+LINE(VALUE)
+ I CAPROW>4096 S STATE="TOO_LARGE" Q
+ S CAP(CAPROW)=$$TEXT^ZVCMAILR(VALUE),CAPROW=CAPROW+1
+ Q
+ ;
+PAGE
+ N ROW,COUNT,LAST,LINE
+ I '$D(CAP) D LINE("The installed Dental report returned no screen text.")
+ S ROW=+AFTER,(COUNT,LAST)=0
+ I AFTER'="",('$D(CAP(ROW))!($O(CAP(ROW))="")) S STATE="INVALID" Q
+ F  S ROW=$O(CAP(ROW)) Q:ROW'>0!(NEXT'="")!(STATE'="OK")  D
+ . S LINE=CAP(ROW)
+ . I COUNT'<24!($L($ZCONVERT(TEXT_LINE,"O","UTF8"))>5800) S:COUNT NEXT=LAST S:'COUNT STATE="TOO_LARGE" Q
+ . S TEXT=TEXT_$S(COUNT:$C(13,10),1:"")_LINE,COUNT=COUNT+1,LAST=ROW
+ Q

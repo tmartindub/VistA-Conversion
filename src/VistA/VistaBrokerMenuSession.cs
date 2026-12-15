@@ -168,6 +168,22 @@ namespace VistaStartup
             Request(() => NativeOptionReader.ReadKernelInformation(CallProcedure(KernelInformationProcedure,
                 option, frame), option, frame));
 
+        internal Task<string> EditDentalAppointment(string mode, string value) =>
+            Request(() => CallProcedure("ZVC DENTAL CPM", mode,
+                Convert.ToBase64String(Encoding.UTF8.GetBytes(value))));
+
+        internal Task<string> EnableDentalRerelease(string mode, string value) =>
+            Request(() => CallProcedure("ZVC DENTAL RERELEASE", mode,
+                Convert.ToBase64String(Encoding.UTF8.GetBytes(value))));
+
+        internal Task<NativeReportPage> ReadDentalReport(string option, string value, string after) =>
+            Request(() => MailManReader.ReadNativeReport(CallProcedure("ZVC DENTAL READ REPORT", option,
+                Convert.ToBase64String(Encoding.UTF8.GetBytes(value)), after)));
+
+        internal Task<string> EditDentalRecord(string option, string mode, string value) =>
+            Request(() => CallProcedure("ZVC DENTAL EDIT", option, mode,
+                Convert.ToBase64String(Encoding.UTF8.GetBytes(value))));
+
         internal Task<NativeReportPage> ReadInlineReport(string option, string input, string after)
         {
             string value = Convert.ToBase64String(Encoding.UTF8.GetBytes(input));
