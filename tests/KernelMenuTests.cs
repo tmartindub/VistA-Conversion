@@ -75,6 +75,7 @@ internal static class KernelMenuTests
             OpensOnlyExplicitlySelectedKernelWorkflows,
             OpensMappedReportsOnlyForTheirInstalledOptionType,
             RevalidatesNativeWorkflowJumpBeforeOpening,
+            OpensLinkEditFromBothInstalledMenuPaths,
             ReadsAllPagesInEdgeOrder,
             RejectsMalformedResponse
         };
@@ -954,7 +955,25 @@ internal static class KernelMenuTests
             new { Name = "LBRY FOR-YOUR-INFORMATION", Type = 'R' },
             new { Name = "XQ LIST UNREFERENCED OPTIONS", Type = 'R' },
             new { Name = "XU-SPY-SHOW", Type = 'P' },
-            new { Name = "LBRY RECIPIENTS", Type = 'R' }
+            new { Name = "LBRY RECIPIENTS", Type = 'R' },
+            new { Name = "LBRY MEDICAL TITLES", Type = 'R' },
+            new { Name = "LBRY PATIENT TITLES", Type = 'R' },
+            new { Name = "LBRY UNION LISTS", Type = 'R' },
+            new { Name = "LBRY NEW LOCAL TITLES", Type = 'R' },
+            new { Name = "PSO ALPHA", Type = 'R' },
+            new { Name = "PSO SYNONYM", Type = 'R' },
+            new { Name = "PSO INACTIVE", Type = 'R' },
+            new { Name = "PSO NONFORM", Type = 'R' },
+            new { Name = "HL EDIT APPL PARAM", Type = 'R' },
+            new { Name = "HL EDIT LOGICAL LINKS", Type = 'R' },
+            new { Name = "HL PRINT VERSION", Type = 'R' },
+            new { Name = "HL PRINT MSG TYPE", Type = 'R' },
+            new { Name = "ENSPUTL4", Type = 'P' },
+            new { Name = "DG TREATING PRINT", Type = 'R' },
+            new { Name = "DG SCHED ADMIT STATS", Type = 'R' },
+            new { Name = "ENY2KNULL", Type = 'R' },
+            new { Name = "HL PROTOCOL MSG FIELDS REPORT", Type = 'R' },
+            new { Name = "DG BED AVAILABILITY", Type = 'R' }
         };
         foreach (var workflow in cases)
         {
@@ -973,6 +992,51 @@ internal static class KernelMenuTests
             Require(navigation.Select(menu.Choices.Single()).WorkflowOption == null,
                 "A changed option type still opened " + workflow.Name + ".");
         }
+    }
+
+    private static void OpensLinkEditFromBothInstalledMenuPaths()
+    {
+        const string root = "MENU|1|OK|Systems Manager Menu|\r\n"
+            + "ITEM|2|M|HL7|HL7 Main Menu|OPEN|HL MAIN MENU|\r\n";
+        const string package = "MENU|1|OK|HL7 Main Menu|\r\n"
+            + "ITEM|3|M|ID|Interface Developer Options|OPEN|HL MENU INTERFACE TK|\r\n"
+            + "ITEM|8|M|FL|Filer and Link Management Options|OPEN|HL MENU FILER LINK MGT|\r\n";
+        const string developer = "MENU|1|OK|Interface Developer Options|\r\n"
+            + "ITEM|3|R|EL|Link Edit|LEGACY|HL EDIT LOGICAL LINKS|\r\n";
+        const string management = "MENU|1|OK|Filer and Link Management Options|\r\n"
+            + "ITEM|5|R|ED|Link Edit|LEGACY|HL EDIT LOGICAL LINKS|\r\n";
+        const string jumps = "JUMP|1|OK|\r\n"
+            + "ITEM|P|2,3|3|R|EL|Link Edit|HL EDIT LOGICAL LINKS|Systems Manager Menu|HL7 Main Menu|Interface Developer Options\r\n"
+            + "ITEM|P|2,8|5|R|ED|Link Edit|HL EDIT LOGICAL LINKS|Systems Manager Menu|HL7 Main Menu|Filer and Link Management Options\r\n";
+
+        var navigation = new VistaMenuNavigation((group, path, offset) =>
+        {
+            if (group != VistaMenuGroup.Primary || offset != 0)
+                return Denied;
+            switch (path)
+            {
+                case "": return root;
+                case "2": return package;
+                case "2,3": return developer;
+                case "2,8": return management;
+                default: return Denied;
+            }
+        }, search: (query, offset) => jumps);
+
+        navigation.OpenGroup(VistaMenuGroup.Primary);
+        navigation.Submit("HL7");
+        navigation.Submit("ID");
+        Require(navigation.Submit("EL").WorkflowOption == "HL EDIT LOGICAL LINKS",
+            "The typed developer-menu synonym did not open Link Edit.");
+        var candidates = navigation.Submit("^Link Edit");
+        Require(candidates.Choices.Count == 2 && candidates.Choices.Any(choice => choice.Synonym == "ED"),
+            "The caret lookup did not keep both installed synonyms.");
+        var selected = navigation.Select(candidates.Choices.Single(choice => choice.Synonym == "ED"));
+        Require(selected.WorkflowOption == "HL EDIT LOGICAL LINKS"
+            && selected.Breadcrumbs.Last() == "Filer and Link Management Options",
+            "The clicked management-menu route did not open the same Link Edit workflow.");
+        Require(navigation.Submit("").Title == "HL7 Main Menu",
+            "Blank Enter after the workflow did not navigate to the parent menu.");
     }
 
     private static void RevalidatesNativeWorkflowJumpBeforeOpening()

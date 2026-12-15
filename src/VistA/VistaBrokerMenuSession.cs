@@ -21,12 +21,16 @@ namespace VistaStartup
         private const string DieteticsReportProcedure = "ZVC DIETETICS READ";
         private const string PharmacyCatalogProcedure = "ZVC PHARMACY CATALOG";
         private const string EngineeringViewProcedure = "ZVC ENGINEERING READ";
+        private const string EngineeringBuildingsProcedure = "ZVC ENG BUILDINGS";
+        private const string EngineeringY2KProcedure = "ZVC ENG Y2K NULL";
         private const string MailReportProcedure = "ZVC MAIL REPORT";
         private const string EngineeringHoursProcedure = "ZVC ENGINEERING HOURS";
         private const string EngineeringAccidentsProcedure = "ZVC ENGINEERING ACCIDENT";
         private const string PharmacyNationalProcedure = "ZVC PHARMACY NATIONAL";
         private const string PharmacyCountsProcedure = "ZVC PHARMACY COUNTS";
         private const string PharmacyInquiryProcedure = "ZVC PHARMACY INQUIRY";
+        private const string PharmacyDrugListProcedure = "ZVC PHARMACY DRUG LIST";
+        private const string Hl7ConfigurationProcedure = "ZVC HL7 CONFIG VIEW";
         private const string MailStatsProcedure = "ZVC MAIL STATS";
         private const string MailTranscriptsProcedure = "ZVC MAIL TRANSCRIPTS";
         private const string LibraryRecipientsProcedure = "ZVC LIBRARY RECIPIENTS";
@@ -209,6 +213,12 @@ namespace VistaStartup
                 case "ENIT NON-SPACE FILE LOC RPT":
                     return Request(() => MailManReader.ReadNativeReport(
                         CallProcedure(EngineeringViewProcedure, option, value, after)));
+                case "ENSPUTL4":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(EngineeringBuildingsProcedure, option, value, after)));
+                case "ENY2KNULL":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(EngineeringY2KProcedure, option, value, after)));
                 case "XMQACTIVE":
                 case "XMQDISP":
                 case "XMQUEUED":
@@ -243,6 +253,19 @@ namespace VistaStartup
                 case "PSJI DRUG FORM":
                     return Request(() => MailManReader.ReadNativeReport(
                         CallProcedure(PharmacyInquiryProcedure, option, value, after)));
+                case "PSO ALPHA":
+                case "PSO SYNONYM":
+                case "PSO INACTIVE":
+                case "PSO NONFORM":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(PharmacyDrugListProcedure, option, value, after)));
+                case "HL EDIT APPL PARAM":
+                case "HL EDIT LOGICAL LINKS":
+                case "HL PRINT VERSION":
+                case "HL PRINT MSG TYPE":
+                case "HL PROTOCOL MSG FIELDS REPORT":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(Hl7ConfigurationProcedure, option, value, after)));
                 case "XMMGR-BKFILER-ACT":
                 case "XMMGR-BKFILER-STAT":
                 case "XMQHIST":
@@ -259,6 +282,10 @@ namespace VistaStartup
                 case "LBRY TITLES LOCATION":
                 case "LBRY GAPS LIST":
                 case "LBRY FOR-YOUR-INFORMATION":
+                case "LBRY MEDICAL TITLES":
+                case "LBRY PATIENT TITLES":
+                case "LBRY UNION LISTS":
+                case "LBRY NEW LOCAL TITLES":
                     return Request(() => MailManReader.ReadNativeReport(
                         CallProcedure(LibraryTitlesProcedure, option, value, after)));
                 case "XUDISPLAY":
@@ -339,6 +366,9 @@ namespace VistaStartup
                 case "DG DISPOSITION SUMMARY":
                 case "DG INPATIENT HISTORICAL":
                 case "DG INPATIENT LIST":
+                case "DG TREATING PRINT":
+                case "DG SCHED ADMIT STATS":
+                case "DG BED AVAILABILITY":
                     return Request(() => MailManReader.ReadNativeReport(
                         CallProcedure(InpatientReportsProcedure, option, value, after)));
                 case "DG INPATIENT INQUIRY EXTENDED":

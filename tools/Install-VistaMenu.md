@@ -233,3 +233,18 @@ Supply typed search text as UTF-8 Base64 in WIRE. These reports return `REPORT|1
 Use approved accounts to check access and confirm that the close action returns focus to the menu prompt. The reports perform read-only inquiries with screen output. Printing, TaskMan queuing, and record edits are outside the desktop workflow.
 
 For rollback, remove the two new workspace associations and their RPC records and routines after checking for dependents. Restore the previous ZVCKHELP routine and matching desktop build from the verified backups.
+
+## Core package and HL7 report additions
+
+Import and compile ZVCPHRD, ZVCHL7, ZVCENGBL, and ZVCENY2K. Update the existing ZVCLIBR and ZVCADTR routines. Check the approved TOU baseline first. The Library and ADT selectors use their existing RPC registrations.
+
+| New restricted RPC in ZVC VISTA WORKSPACE | Entry point | Literal parameters and widths |
+| --- | --- | --- |
+| ZVC PHARMACY DRUG LIST | REPORT^ZVCPHRD | OPTION 12, WIRE 428, AFTER 8 |
+| ZVC HL7 CONFIG VIEW | VIEW^ZVCHL7 | OPTION 29, WIRE 428, AFTER 8 |
+| ZVC ENG BUILDINGS | REPORT^ZVCENGBL | OPTION 8, WIRE 428, AFTER 8 |
+| ZVC ENG Y2K NULL | REPORT^ZVCENY2K | OPTION 9, WIRE 428, AFTER 8 |
+
+OPTION is required. WIRE carries the UTF-8 Base64 prompt input. AFTER carries the cursor from the previous response. Each returns the existing version 2 report format. Use single-value, active, restricted RPCs with application proxy support disabled. Keep links in the existing workspace context.
+
+Verify these exact nested options from a normal workspace session. Test Pharmacy and Library help and supported filters. Enter ?? in either HL7 detail view, advance one page, and enter a displayed #record to show the installed fields. Test the separate HL7 Version, Message Type, and Protocol Messaging Fields reports. The Protocol option uses the full 29-character selector. Test the Engineering building and equipment report prompts and the three ADT report prompts. A role without the respective Kernel option should receive no report data.

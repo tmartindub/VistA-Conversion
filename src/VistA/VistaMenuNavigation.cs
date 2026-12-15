@@ -234,6 +234,7 @@ namespace VistaStartup
                     switch (choice.OptionName)
                     {
                         case "ENPLM20": expectedType = 'I'; break;
+                        case "ENSPUTL4":
                         case "ENPMHOURS":
                         case "XUDISPLAY":
                         case "XQHELP-UPDATE":
@@ -314,6 +315,8 @@ namespace VistaStartup
                 case "PSNSUPLY": return "Supply (XA000) VA Class Report";
                 case "PSNVAGN": return "Report of VA Generic Names From National Drug";
                 case "ENPLM20": return "Communication Log Display for a Project";
+                case "ENSPUTL4": return "Report of All Building Data";
+                case "ENY2KNULL": return "Null Equipment List";
                 case "ENIT NON-SPACE FILE LOC RPT": return "Non-Space File Location Report";
                 case "XMQACTIVE": return "Actively Transmiting/Receiving Queues Report";
                 case "XMQDISP": return "Display Active & Inactive Message Queues";
@@ -333,6 +336,15 @@ namespace VistaStartup
                 case "PSN MED GUIDE": return "Display FDA Medication Guide";
                 case "PSO MGMT REPORT RX COUNTS": return "Count of Prescriptions";
                 case "PSO MGMT MONTHLY RX COUNTS": return "Count of Prescriptions";
+                case "PSO ALPHA": return "Alpha Drug List and Synonyms";
+                case "PSO SYNONYM": return "Drug List By Synonym";
+                case "PSO INACTIVE": return "Inactive Drug List";
+                case "PSO NONFORM": return "Non-Formulary List";
+                case "HL EDIT APPL PARAM": return "HL7 Application Details";
+                case "HL EDIT LOGICAL LINKS": return "HL7 Logical Link Details";
+                case "HL PRINT VERSION": return "Version Report";
+                case "HL PRINT MSG TYPE": return "Message Type Report";
+                case "HL PROTOCOL MSG FIELDS REPORT": return "Protocol Messaging Fields Report";
                 case "PSNVIEW": return "Inquire To Local Drug File";
                 case "PSNLOOK": return "Inquire to VA Product Info For Local Drug";
                 case "PSNACT": return "Inquire to National Files";
@@ -347,6 +359,10 @@ namespace VistaStartup
                 case "LBRY TITLES LOCATION": return "Local Titles by Location";
                 case "LBRY GAPS LIST": return "Local Gaps List";
                 case "LBRY FOR-YOUR-INFORMATION": return "For-your-information titles";
+                case "LBRY MEDICAL TITLES": return "Local Medical Titles";
+                case "LBRY PATIENT TITLES": return "Local Patient Titles";
+                case "LBRY UNION LISTS": return "Titles by Union Lists";
+                case "LBRY NEW LOCAL TITLES": return "New Local Titles";
                 case "XUDISPLAY": return "Display Device Data";
                 case "XULIST": return "List Terminal Types";
                 case "XU-SPY-SHOW": return "Display the Kernel Audit Parameters";
@@ -398,6 +414,9 @@ namespace VistaStartup
                 case "DG INPATIENT INQUIRY EXTENDED": return "Detailed Inpatient Inquiry";
                 case "DG PTF COMPREHENSIVE INQUIRY": return "Inquire PTF Record";
                 case "DG REGISTRATION VIEW": return "View Registration Data";
+                case "DG TREATING PRINT": return "Treating Specialty Print";
+                case "DG SCHED ADMIT STATS": return "Scheduled Admissions Statistics";
+                case "DG BED AVAILABILITY": return "Bed Availability";
                 default: return null;
             }
         }

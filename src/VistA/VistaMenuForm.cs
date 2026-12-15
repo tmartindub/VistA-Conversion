@@ -267,6 +267,8 @@ namespace VistaStartup
                         case "FHPRC3": prompt = "Menu date"; break;
                         case "PSNONDF": prompt = "Include all drugs? Y/N"; break;
                         case "ENPLM20": prompt = "Project number or name"; break;
+                        case "ENSPUTL4": prompt = "Enter for all buildings, or enter a name or first name|last name"; break;
+                        case "ENY2KNULL": prompt = "Yes to continue when prompted, No to cancel, or ? for help"; break;
                         case "ENINVINV": prompt = "Equipment lookup or add |1, |2, |3, |DETAILS or |COMPONENTS"; break;
                         case "ENFS-2162-DISPLAY": prompt = "Local Engineering accident report number or prefix"; break;
                         case "ENEQ-FAILURE": prompt = "Enter ? for scope, dates, threshold, and vendor"; break;
@@ -315,6 +317,9 @@ namespace VistaStartup
                         case "DG INPATIENT INQUIRY EXTENDED": prompt = "Patient name or #record, with optional |#admission"; break;
                         case "DG PTF COMPREHENSIVE INQUIRY": prompt = "Patient name or #record, with optional |#PTF and |section"; break;
                         case "DG REGISTRATION VIEW": prompt = "Patient name or #record|section, or ? for sections"; break;
+                        case "DG TREATING PRINT": prompt = "First name|last name, or press Enter for all specialties"; break;
+                        case "DG SCHED ADMIT STATS": prompt = "Start date|end date (YYYY-MM-DD), or press Enter for defaults"; break;
+                        case "DG BED AVAILABILITY": prompt = "Enter A, W, S, or B with selection filters. Enter ? for syntax."; break;
                         case "ENEQ-REPLACE": prompt = "ALL or start date|end date (YYYY-MM-DD)"; break;
                         case "ENEQ-WARRANTY": prompt = "ALL or start date|end date (YYYY-MM-DD)"; break;
                         case "ENPMHOURS": prompt = "ALL, shop, or shop|start month|end month"; break;
@@ -329,6 +334,12 @@ namespace VistaStartup
                         case "PSN MED GUIDE": prompt = "VA product name, #record number, or ??"; break;
                         case "PSO MGMT REPORT RX COUNTS": prompt = "Division|start date|end date (YYYY-MM-DD), or ?"; break;
                         case "PSO MGMT MONTHLY RX COUNTS": prompt = "Division|start month|end month (YYYY-MM), or ?"; break;
+                        case "PSO SYNONYM": prompt = "Synonym prefix, or press Enter for all"; break;
+                        case "PSO ALPHA":
+                        case "PSO INACTIVE":
+                        case "PSO NONFORM": prompt = "Drug name prefix, or press Enter for all"; break;
+                        case "HL EDIT APPL PARAM": prompt = "Application name, #record number, or ??"; break;
+                        case "HL EDIT LOGICAL LINKS": prompt = "Link name, #record number, or ??"; break;
                         case "PSNVIEW": prompt = "G|drug name or C|class code"; break;
                         case "PSNLOOK": prompt = "Local drug name or synonym"; break;
                         case "PSNACT": prompt = "P|product, C|CMOP ID, N|NDC, or U|UPN"; break;
@@ -343,10 +354,14 @@ namespace VistaStartup
                         case "LBRY TITLES LOCATION": prompt = "Site, DETAILED or BRIEF, and optional first and last location."; break;
                         case "LBRY GAPS LIST":
                         case "LBRY FOR-YOUR-INFORMATION": prompt = "Library site name or #ID. Enter ? to list sites."; break;
+                        case "LBRY MEDICAL TITLES": prompt = "Site, TITLE or SUBJECT, DETAILED or BRIEF. Enter ? for details."; break;
+                        case "LBRY PATIENT TITLES": prompt = "Site, ALL or PHE, DETAILED or BRIEF. Enter ? for details."; break;
+                        case "LBRY UNION LISTS": prompt = "Site, DETAILED or BRIEF. Enter ? to list sites."; break;
+                        case "LBRY NEW LOCAL TITLES": prompt = "Library site name or #ID. Enter ? to list sites."; break;
                     }
                     ShowNativeOption(inlineReport);
                     inlineReport.BeginView(reportTitle, prompt, (value, after) => readInlineReport(option, value, after),
-                        option == "PSN MED GUIDE", option == "XMQACTIVE" || option == "XMQDISP");
+                        option == "PSN MED GUIDE", option == "XMQACTIVE" || option == "XMQDISP" || option == "ENY2KNULL");
                 }
                 else if (nextPage.WorkflowOption != null)
                 {

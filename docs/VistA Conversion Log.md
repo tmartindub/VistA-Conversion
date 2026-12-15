@@ -1,0 +1,56 @@
+# VistA Conversion Log
+
+Last updated December 14, 2026
+
+This log records how the VistA desktop conversion is being built, what has been verified, and what remains. The development project is on E: and pre-change ZIP backups are on H:. The installed TOU test namespace supplies the menu structure, option definitions, help, and package data.
+
+## Desktop and menu work completed
+
+- Added the resizable VistA cover screen and a desktop sign-in form. The form passes the Access and Verify codes to the RPC Broker and opens the user's actual primary menu after successful authentication.
+- Added Kernel-based primary, secondary, common, and nested menus. Menu choices are clickable, synonyms appear on the left, and the option field accepts partial entries and caret jumps. Blank Enter backs out of the current menu and exits the session at the root. The option field regains focus when returning to a menu.
+- Added in-window report and lookup controls and separate desktop views for selected workflows. The first implemented workflows included MailMan Read a Message, Patient Inquiry, List File Attributes, and read-only adverse reaction information.
+- Extended the mapped batch across Engineering, Dietetics, ADT, Scheduling, Pharmacy, FileMan, and other packages. The 100-option map records 75 native implementations and 25 scoped implementations. Each scoped row identifies the remaining input, output, or write paths.
+- Restored the configured New Style RPC Broker on port 9200 after a connection failure. A standard Broker connection test succeeded, followed by a successful desktop sign-in reported by the operator.
+
+## Coverage baseline
+
+The initial coverage file had 10,419 entries, with 3,743 reachable across the two test roles and 2,977 reachable options marked Unmapped. A fresh TOU audit found 10,420 installed options. The additional entry was the retired terminal handoff. Core Applications had 43 direct choices, including all 41 requested branches, and 5,084 unique options below them. The tested roles could reach 3,146 Core options, including 2,608 executable choices, of which 2,520 were unmapped at the start of this batch. Laboratory requires a Kernel lock for both tested roles.
+
+- [Local option inventory](../export/VistA-option-coverage.csv) records installed option names, types, tested-role reachability, and desktop status.
+- [100-option implementation map](../export/VistA-option-map-100.csv) records scope and evidence for the initial work.
+
+## Core packages and nested options
+
+Work starts with the Core Applications list supplied for this conversion. The audit checks nested menus and records a representative authorized path by role, menu group, and Core branch. The coverage file separately counts repeated paths. The desktop preserves the installed synonyms on each menu. Laboratory is tracked separately as a priority. Each inventory update distinguishes options verified in the desktop, workflows verified against TOU only, partial workflows, and remaining options.
+
+The reported Application Edit and Link Edit choices were identified in the installed HL7 interface toolkit as HL EDIT APPL PARAM and HL EDIT LOGICAL LINKS. The same Link Edit option appears on another menu under a different synonym. The installed edit workflows use FileMan files 771 and 870 and enforce a running-link restriction. Route availability and the edit workflow are tracked separately in the inventory.
+
+## December 14 Core and HL7 batch
+
+The unavailable message in the screenshot came from the desktop workflow selection. MenuMan had already delivered the HL7 choices. The installed **Link Edit** option has two authorized menu routes, and the desktop uses its formal option name from either route.
+
+| Area | Desktop work | Verification and open cases |
+| --- | --- | --- |
+| HL7 | Application and Logical Link lookup, browse, paging, and field display. Version, Message Type, and Protocol Messaging Fields reports. | TOU returned populated application, link, version, and message type results. The Protocol report returned 537 data rows over 18 pages. Limited-role requests returned no data. Adding and saving application or link configuration still require an editor and the installed ScreenMan rules. |
+| Outpatient Pharmacy | Alpha Drug List, Drug List By Synonym, Inactive Drug List, and Non-Formulary List. | Help, typed filters, invalid input, access checks, and empty results passed in TOU. The local Drug file has no rows. Physical print devices and general FileMan sort choices remain open where applicable. |
+| Library Management and Serials Control | Local Medical Titles, Local Patient Titles, Titles by Union Lists, and New Local Titles. | Site, report mode, and title range inputs returned the expected help and empty output. Matching local holdings, subjects, and LOCAL authority records are absent in TOU. Existing Library reports passed their regression checks. |
+| ADT | Treating Specialty Print, Scheduled Admission Statistics, and Bed Availability. | TOU returned 139 specialty lines across eight pages, accepted the scheduled-admission date range, and verified Bed Availability help, selection and empty results. Populated bed, admission, lodger and provider cases await eligible fixtures. Existing inpatient reports passed their regression checks. |
+| Engineering | Print All Building Data and Null Equipment List. | TOU verified building-name filters, report help, empty results, and the equipment report's confirmation and cancel input. When equipment exists and the Y2K log is restricted, confirmation does not use that log. Populated building and equipment results await eligible fixtures. |
+
+The audit tool [Measure-VistaCoreCoverage.ps1](../tools/Measure-VistaCoreCoverage.ps1) joins the installed option tree to the local coverage list. It checks the installed Kernel rules for two approved test roles and returns representative authorized menu paths by branch. Use the coverage list for option status and the live audit to verify navigation and role restrictions.
+
+The x86 Release build includes 18 newly wired choices, 13 of them in Core Applications. The local coverage list now reconciles all 10,420 installed option definitions. The two test roles still have 2,507 unmapped reachable Core actions and 2,959 unmapped reachable options across their menu trees.
+
+All 39 automated Kernel menu checks and 12 report and MailMan checks passed. The Link Edit regression exercises both installed menu paths, the different local synonyms, caret lookup, and blank Enter. TOU separately verified report and lookup inputs, authorization, results, and paging. An authenticated desktop test of the new release still needs a sign-in.
+## Work to complete
+
+1. Reconcile the entire installed Core Applications tree with the local coverage inventory, including repeated routes and deeper menus.
+2. Match each reachable option to its installed Kernel and FileMan behavior. Record the expected inputs, help, output, and any add, edit, or confirmation step.
+3. Implement the remaining Core workflows in the signed-in desktop. Keep option and file authorization in VistA and reuse the desktop controls where they fit.
+4. Verify each implemented path with menu and caret navigation, relevant keyboard input, output or saved data as applicable, and return focus. Record missing test fixtures and outstanding steps with the affected option.
+5. Continue through the remaining primary, secondary, and common menu trees. Keep the inventory and this log current as coverage changes.
+
+
+The next inspected read-only Core options are Dietetics Recipe Analysis Status (FHREC13), Dental Type of Service (DENTTYPE), and Pharmacy VA Print Name Report (PSNVAPRINT). The installed Dietetics file has 501 recipes for a populated comparison. The Dental and Pharmacy cases need appropriate fixture records to verify populated output.
+
+HL7 Application and Logical Link editing remains open. The next approval applies to saving the Description field of existing logical links in the TOU test system. Later edit work also needs to reproduce installed validation and active-link behavior for communication settings.
