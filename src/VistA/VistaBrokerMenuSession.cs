@@ -30,6 +30,7 @@ namespace VistaStartup
         private const string PharmacyCountsProcedure = "ZVC PHARMACY COUNTS";
         private const string PharmacyInquiryProcedure = "ZVC PHARMACY INQUIRY";
         private const string PharmacyDrugListProcedure = "ZVC PHARMACY DRUG LIST";
+        private const string DentalTypeServiceProcedure = "ZVC DENTAL TYPE SERVICE";
         private const string DentalExamsProcedure = "ZVC DENTAL EXAMS";
         private const string Hl7ConfigurationProcedure = "ZVC HL7 CONFIG VIEW";
         private const string MailStatsProcedure = "ZVC MAIL STATS";
@@ -172,6 +173,9 @@ namespace VistaStartup
             string value = Convert.ToBase64String(Encoding.UTF8.GetBytes(input));
             switch (option)
             {
+                case "DENTTYPE":
+                    return Request(() => MailManReader.ReadNativeReport(
+                        CallProcedure(DentalTypeServiceProcedure, value, after)));
                 case "DENTEXM RPT":
                     return Request(() => MailManReader.ReadNativeReport(
                         CallProcedure(DentalExamsProcedure, value, after)));

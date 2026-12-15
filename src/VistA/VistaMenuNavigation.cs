@@ -317,6 +317,7 @@ namespace VistaStartup
                 case "ENPLM20": return "Communication Log Display for a Project";
                 case "ENSPUTL4": return "Report of All Building Data";
                 case "ENY2KNULL": return "Null Equipment List";
+                case "DENTTYPE": return "Type of Service Report";
                 case "DENTEXM RPT": return "Inpatients Needing Dental Exam Report";
                 case "ENIT NON-SPACE FILE LOC RPT": return "Non-Space File Location Report";
                 case "XMQACTIVE": return "Actively Transmiting/Receiving Queues Report";

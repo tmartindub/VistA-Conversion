@@ -77,6 +77,7 @@ internal static class KernelMenuTests
             RevalidatesNativeWorkflowJumpBeforeOpening,
             OpensLinkEditFromBothInstalledMenuPaths,
             OpensInstalledDentalExamReportFromItsMenu,
+            OpensInstalledDentalTypeOfServiceReport,
             ReadsAllPagesInEdgeOrder,
             RejectsMalformedResponse
         };
@@ -975,7 +976,8 @@ internal static class KernelMenuTests
             new { Name = "ENY2KNULL", Type = 'R' },
             new { Name = "HL PROTOCOL MSG FIELDS REPORT", Type = 'R' },
             new { Name = "DG BED AVAILABILITY", Type = 'R' },
-            new { Name = "DENTEXM RPT", Type = 'R' }
+            new { Name = "DENTEXM RPT", Type = 'R' },
+            new { Name = "DENTTYPE", Type = 'R' }
         };
         foreach (var workflow in cases)
         {
@@ -1014,6 +1016,55 @@ internal static class KernelMenuTests
             "The report tile did not open the same program view.");
         Require(navigation.Submit("").Title == "Dental Activity",
             "Blank Enter did not return to the report's parent menu.");
+    }
+
+    private static void OpensInstalledDentalTypeOfServiceReport()
+    {
+        const string formalName = "DENTTYPE";
+        const string parentPath = "5,1,1,15";
+        const string reportMenu = "MENU|1|OK|Dental Reports|\r\n";
+        const string reportRow = "ITEM|4|R|4|Type of Service Report|LEGACY|DENTTYPE|\r\n";
+        const string jump = "JUMP|1|OK|\r\n"
+            + "ITEM|P|5,1,1,15|4|R|4|Type of Service Report|DENTTYPE|Systems Manager Menu|Core Applications|Dental|Dental Activity|Dental Reports\r\n";
+        string currentReportRow = reportRow;
+
+        var navigation = new VistaMenuNavigation((group, path, offset) =>
+        {
+            if (group != VistaMenuGroup.Primary || offset != 0)
+                return Denied;
+            switch (path)
+            {
+                case "": return "MENU|1|OK|Systems Manager Menu|\r\n"
+                    + "ITEM|5|M||Core Applications|OPEN|XUCORE|\r\n";
+                case "5": return "MENU|1|OK|Core Applications|\r\n"
+                    + "ITEM|1|M|DENT|Dental|OPEN|DENTMANAGER|\r\n";
+                case "5,1": return "MENU|1|OK|Dental|\r\n"
+                    + "ITEM|1|M|1|Dental Activity|OPEN|DENTACTMANAGER|\r\n";
+                case "5,1,1": return "MENU|1|OK|Dental Activity|\r\n"
+                    + "ITEM|15|M|8|Dental Reports|OPEN|DENT REPORTS|\r\n";
+                case parentPath: return reportMenu + currentReportRow;
+                default: return Denied;
+            }
+        }, search: (query, offset) => jump);
+
+        navigation.OpenGroup(VistaMenuGroup.Primary);
+        navigation.Submit("Core");
+        navigation.Submit("DENT");
+        navigation.Submit("1");
+        var dentalReports = navigation.Submit("8");
+        Require(navigation.Submit("4").WorkflowOption == formalName,
+            "The installed synonym did not open the native Type of Service Report.");
+        Require(navigation.Select(dentalReports.Choices.Single()).WorkflowOption == formalName,
+            "The report tile did not open the same native workflow.");
+
+        navigation.OpenGroup(VistaMenuGroup.Primary);
+        var selected = navigation.Submit("^Type of Service Report");
+        Require(selected.WorkflowOption == formalName && selected.Title == "Dental Reports",
+            "Caret lookup did not open the report from its verified Dental Reports menu.");
+
+        currentReportRow = "ITEM|4|R|4|Type of Service Report|UNAVAILABLE|DENTTYPE|OUT_OF_ORDER\r\n";
+        Require(navigation.Submit("^Type of Service Report").WorkflowOption == null,
+            "A stale caret result opened the unavailable report.");
     }
 
     private static void OpensLinkEditFromBothInstalledMenuPaths()

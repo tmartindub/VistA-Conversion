@@ -7,7 +7,7 @@ Use the installed Caché and FileMan tooling as a server administrator on the au
 3. Using Menu Management, create OPTION (#19) entry `ZVC VISTA WORKSPACE` of type Broker (Client/Server). Add `ZVC MENU READ` to its RPC multiple. The MailMan summary below uses the same context. Leave entry and exit actions empty. Follow normal MenuMan authorization and place this application context in Secondary Menu Options for only the explicitly approved test accounts. This type B option is hidden from normal terminal menu listing. It grants the app's registered RPCs. Terminal menu and key assignments are managed independently. Do not attach the option to a shared menu tree or the existing CPRS context.
 4. Confirm the context and list call under the approved ordinary operator identities through the desktop sign-in. Compare the primary title, actual direct children, ordering, synonyms, and enabled or unavailable states against the same identities' authorized terminal menus. Check an unassigned identity cannot open the context. Do not grant keys or broader context just to make a test pass.
 
-The RPC uses the authenticated Broker DUZ and accepts no user number. Section P starts at NEW PERSON primary menu, section S at the user's secondary entries, and section C at XUCOMMAND. Nonempty paths contain only menu edge IDs relative to their own root. Invalid or unavailable path steps are denied. The B and S option types remain hidden in the normal list. Executable options keep their Kernel entries. Halt closes the desktop session. New Messages and Responses shows the MailMan IN basket summary. List File Attributes and Kernel Time and Help use the existing Broker sign-in. Other unmapped and device-specific options remain unavailable in the desktop.
+The RPC uses the authenticated Broker DUZ and accepts no user number. Section P starts at NEW PERSON primary menu, section S at the user's secondary entries, and section C at XUCOMMAND. Nonempty paths contain only menu edge IDs relative to their own root. Invalid or unavailable path steps are denied. The B and S option types remain hidden in the normal list. Executable options keep their Kernel entries. Halt closes the desktop session. New Messages and Responses shows the MailMan IN basket summary. List File Attributes and Kernel Time and Help use the existing Broker sign-in. Native C# report and workflow bindings determine which programs can run in the desktop. Device-specific and unmapped options still require conversion.
 
 The response is a CRLF-delimited ASCII string. Header is `MENU|1|status|title|nextOffset`. A row is `ITEM|edge|type|synonym|label|state|formalOptionName|reason`. States are OPEN, LEGACY or UNAVAILABLE. Reasons include OUT_OF_ORDER, TIME_RESTRICTED, DEVICE_RESTRICTED, CYCLIC_MENU and DEPTH_LIMIT. Hidden lock failures have no rows. Failure headers use NO_PRIMARY, NO_ACCESS, INVALID_PATH, TOO_LARGE or ERROR with empty title and continuation. OK can have zero rows. An empty nextOffset means complete. Path components are positive signed 32-bit edge IDs. The complete comma-delimited path has a 900-byte limit. Pages have at most 64 rows and 8192 bytes. Repeat the request with the returned offset to continue. A menu with an edge outside the wire range or more than 4096 edges is explicitly rejected. Unsupported characters in display text are replaced with spaces for the ANSI Broker DLL.
 
@@ -254,3 +254,37 @@ Verify these exact nested options from a normal workspace session. Test Pharmacy
 Import and compile ZVCDENT in TOU. Register ZVC DENTAL EXAMS as a restricted, active, single-value RPC linked to the existing workspace context. Its entry is REPORT^ZVCDENT. The optional literal parameters are WIRE with width 428 and AFTER with width 120. The existing menu option stays in its original Dental branch.
 
 Select **Inpatients Needing Dental Exam Report** under **Dental Reports**, or enter its synonym **3**. TOU without Dental Site Parameter records returns the installed DENTPEX setup message. With configured sites, use the displayed station or record number. The screen renderer calls the installed program's report entries and applies the current patient's visibility checks before displaying results. Verify populated results against authorized test fixtures. The limited role should receive no Dental report data.
+
+## Build the native desktop on another machine
+
+Use Visual Studio 2022 MSBuild with the .NET Framework 4.8 developer pack. Restore the verified stock x86 Broker DLL to `src\PatientPilot\Bapi32.dll` before building. The verified copy came from the Patch 73 source archive described above, under `BDK32/bapi32dll/C# brokerDemo/brokerDemo/bin/Debug/Bapi32.dll`. Its SHA-256 is `BE4EDCEE66629E07E28C9E8FBCFA71EE8172F567C07E620B19598421F3E892C4`. Supply the project's patched `src\VistA\VistaBroker32.dll` from the same project revision or rebuild it using the instructions above. The x86 Release output includes both DLLs. Keep them beside `VistA.exe`.
+
+Run the build from the project root with MSBuild available on the command line.
+
+```powershell
+MSBuild.exe src\VistA\VistA.csproj /t:Build /p:Configuration=Release /p:Platform=x86
+```
+
+The executable is written to `bin\VistA\Release\VistA.exe`. On the TOU test installation, start the CACHEDEV instance and TaskMan using the host's configured startup procedure. Check that the expected Broker listener is accepting connections on port 9200 before attempting desktop sign-in. Verify that the approved test user can enter `ZVC VISTA WORKSPACE` and see the user's expected Kernel primary menu.
+
+## Native Dental Type of Service Report
+
+Install and compile `src/server/ZVCDTYPE.mac` in TOU. Register `ZVC DENTAL TYPE SERVICE` in REMOTE PROCEDURE (#8994) with tag `REPORT` and routine `ZVCDTYPE`. Set fields #.04, #.05, #.06, #.08, #.09, #.1, and #.11 to 1, R, 0, 0, 1, 0, and 0 respectively. Add the RPC to the existing `ZVC VISTA WORKSPACE` context through OPTION field #320.
+
+| Sequence | Literal parameter | Maximum length | Required |
+| --- | --- | --- | --- |
+| 1 | WIRE | 428 | No |
+| 2 | AFTER | 120 | No |
+
+Confirm that the site has the installed `DENTTYPE` option of type Run Routine and that its routine is `TOS^DENTP1`. Use the installed routine as the reference for verification. The desktop RPC uses FileMan to reproduce the report heading, column order, and record order for entries 1 through 99 of DENTAL TYPE OF SERVICE (#220.3). The desktop display is the output destination. WIRE carries a Base64-encoded UTF-8 input when supplied. AFTER carries the cursor returned for the preceding page.
+
+1. Sign in through the desktop, then open **Core Applications**, **Dental**, **Dental Activity**, and **Dental Reports**. Choose **Type of Service Report** with synonym **4**. Test the tile and the desktop caret lookup separately.
+2. Press Enter for screen output. Enter `?` for help. Check that the report uses the established heading and that keyboard focus and report navigation work in the existing desktop form.
+3. Compare rows and paging against the installed FileMan report when the test instance has authorized service catalog records. Record an empty source catalog in the verification results when it applies.
+4. Test a workspace user whose Kernel menu denies this option and verify that the report does not return results. Confirm that closing the report restores focus to the desktop menu option box.
+
+The first TOU installation check verified that the installed report found no catalog rows and that the RPC adapter returned the report heading and empty result. The adapter denied an unsigned request. Complete the signed-in desktop and populated catalog checks on a test instance that supports those cases.
+
+For report rollback, remove the new RPC association from `ZVC VISTA WORKSPACE`, then remove the new RPC entry and project routine after checking for dependents. Restore the preceding desktop release from the project backup.
+
+Embedded terminals are prohibited in the desktop conversion. On a machine that received the retired pilot, restore its pre-change project routine from the scoped TOU backup, mark `ZVC TERMINAL REQUEST` inactive in field #.06 of REMOTE PROCEDURE (#8994), and restore the retirement message in field #2 of OPTION (#19) for `ZVC TERMINAL HANDOFF`. Restore the existing RPC's NAME literal to width 80. Use FileMan for record changes so the menu cross-references update.

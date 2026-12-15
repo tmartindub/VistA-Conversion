@@ -61,4 +61,18 @@ The conversion target is execution of the installed program after an authorized 
 
 Inpatients Needing Dental Exam Report (DENTEXM RPT, synonym 3) now calls installed DENTPEX report entries through the signed-in Broker session and shows their output in the desktop. TOU has no configured Dental Site Parameter records. A direct TOU check ran the original program's missing-station branch and captured both native lines. Synthetic column layout, original-device restoration, scratch cleanup, rejected input and cursor, and Limited role denial passed. The populated result needs appropriate test data and an authenticated app test. Patient visibility rules apply, and the screen uses the last four digits of an identifier.
 
-The local list has 2,958 reachable unmapped choices, including 2,506 Core actions. Next work is the shared launcher for existing interactive programs. Broker calls supply structured inputs and results in this version. The older interactive terminal uses a standard separate Kernel sign-in, and the archived console code requires explicit approval to update and reconnect. The installed sign-on transfer was reviewed and was not used. Verification of the shared launcher will include action, routine, edit, inquiry, print, and protocol paths with normal Kernel access and program input and output.
+Before the Dental Type of Service Report work, the inventory listed 2,958 reachable unmapped choices, including 2,506 Core actions.
+
+## Native C# workflow standard
+
+The desktop uses a single RPC Broker sign-in. C# forms handle input, help, navigation, and results. Kernel controls option access. FileMan and the installed package routines supply validation, data, and report behavior through scoped Broker procedures. Embedded terminal use is prohibited for the desktop conversion.
+
+The experimental console was rolled back. The two TOU entries returned to their prior state. The terminal request RPC is inactive, its original literal width is 80, and the handoff option is out of order. The archived ZVCTERM routine was restored and compiled from the verified pre-experiment backup.
+
+The Dental Type of Service Report is the first workflow under the clarified standard. The installed option runs TOS^DENTP1 and prompts for an output device. The C# workflow selects screen output and uses the existing signed-in Broker session. The report reads the Dental Type of Service reference file, FileMan #220.3. This option is distinct from the earlier Inpatients Needing Dental Exam Report. The original report uses FileMan entry limits 1 through 99 and displays Number, Name, CTV, and $VALUE.
+
+The x86 WinForms test used the actual menu and report controls with a simulated response. It verified partial option lookup, Enter, help, paging, result text, and Esc restoring focus to the menu. The current TOU Dental Type of Service file has no entries in the report range. The original FileMan report was checked against that empty file. Populated TOU output requires authorized catalog fixtures.
+
+The adapter uses the installed FileMan sort and field retrieval APIs to reproduce the report for the C# view. TOU verified the report heading and empty result, and the RPC rejected an unauthenticated request. An authenticated desktop test and comparison against populated records are pending.
+
+See [Install the VistA menu browsing interface](../tools/Install-VistaMenu.md) to reproduce the changes on another TOU test installation.
