@@ -108,3 +108,11 @@ The updated x86 desktop and scoped Broker RPC were deployed. The optional editor
 The editor uses the same authenticated Broker session. It accepts authorized existing Dental patients and the installed GROUP selection. It records the Change/Delete indicator as a field. Validation errors keep the treatment open for correction.
 
 Verification included 42 Kernel and 12 MailMan/report checks, 30 isolated WinForms editor checks, and 20 read-only TOU rule and template checks. In the deployed release, the signed-in re-release form displayed Edit treatment and Enable re-release. Both stayed disabled after TOU returned the missing-station message. Esc restored focus to the Program Management option box. TOU has no treatment records for a populated editor save or re-release test.
+
+## Synthetic Dental fixtures and Broker verification
+
+Verified pre-change project and scoped TOU ZIPs on H before creating fixture records. The synthetic patient has the FileMan Test Patient indicator. The linked New Person record has no sign-in credentials, keys, or menus. FileMan linked the patient to the Dental Patient file and the provider to the Dental Provider file. The fixture station has VADATS transmission disabled.
+
+Independent file and index checks confirmed that the synthetic Dental Patient began with zero appointment plans. The Dental Treatment began with an extraoral X-ray count of 1. The released index was present and both pending indexes were absent. The normal test-patient registration created a local demographics change-log entry. The installed extract excludes test patients, and the fixture audit found no outbound message.
+
+The verified desktop is a native x86 C# WinForms application targeting .NET Framework 4.8. The deployed assembly contains the Dental form classes and Broker session class. Its Broker configuration connects to 127.0.0.1 port 9200 and opens the existing VistA workspace. The three active Dental RPCs connect that session to FileMan in the TOU namespace on InterSystems Caché 2017.2.2.
